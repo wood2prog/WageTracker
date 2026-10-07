@@ -1,3 +1,4 @@
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
 using WageTracker.Domain.Common;
 
@@ -38,12 +39,21 @@ internal static class Ui
     internal static Func<IWin32Window?, string, MessageBoxButtons, MessageBoxIcon, DialogResult> MessageBoxShow { get; set; } =
         (owner, text, buttons, icon) => MessageBox.Show(owner, text, AppName, buttons, icon);
 
+    /// <summary>Where unexpected errors are recorded. Set at startup; tests leave it unset so nothing is written.</summary>
+    internal static IErrorLog? ErrorLog { get; set; }
+
+    /// <summary>Shows the message for an error. An unexpected one is also written to the error log.</summary>
     public static void ShowError(IWin32Window? owner, Exception ex)
     {
         if (IsExpected(ex))
+        {
             MessageBoxShow(owner, ex.Message, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        else
-            MessageBoxShow(owner, $"Something went wrong.\n\n{ex.Message}", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        ErrorLog?.Log("Unexpected error", ex);
+        var details = ErrorLog is null ? "" : $"\n\nThe details were saved to the error log in {ErrorLog.Folder}.";
+        MessageBoxShow(owner, $"Something went wrong.\n\n{ex.Message}{details}", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
     public static void ShowWarning(IWin32Window? owner, string message) =>

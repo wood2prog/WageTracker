@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application;
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Settings;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
@@ -14,13 +15,23 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        WinFormsApp.ThreadException += (_, e) => Ui.ShowError(null, e.Exception);
 
         using var services = new ServiceCollection()
             .AddWageTrackerApplication()
             .AddWageTrackerInfrastructure()
             .AddTransient<MainForm>()
             .BuildServiceProvider();
+
+        var errorLog = services.GetRequiredService<IErrorLog>();
+        Ui.ErrorLog = errorLog;
+        WinFormsApp.ThreadException += (_, e) => Ui.ShowError(null, e.Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            errorLog.Log("Unobserved task error", e.Exception);
+            e.SetObserved();
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            errorLog.Log("Unhandled error", e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject.ToString()));
 
         try
         {
@@ -33,7 +44,7 @@ internal static class Program
         }
         finally
         {
-            Backup(services);
+            Backup(services, errorLog);
         }
     }
 
@@ -52,7 +63,7 @@ internal static class Program
     }
 
     /// <summary>Backs up the database as the app exits.</summary>
-    private static void Backup(IServiceProvider services)
+    private static void Backup(IServiceProvider services, IErrorLog errorLog)
     {
         try
         {
@@ -60,6 +71,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
+            errorLog.Log("Backup failed", ex);
             Ui.ShowWarning(null, $"The database could not be backed up.\n\n{ex.Message}");
         }
     }

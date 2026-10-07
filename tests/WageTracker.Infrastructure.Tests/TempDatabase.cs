@@ -14,6 +14,7 @@ public sealed class TempDatabase : IDisposable
             DatabasePath = Path.Combine(Folder, "test.db"),
             ReportsFolder = Path.Combine(Folder, "Reports"),
             BackupsFolder = Path.Combine(Folder, "Backups"),
+            LogsFolder = Path.Combine(Folder, "Logs"),
         };
         Factory = new SqliteConnectionFactory(Options);
     }

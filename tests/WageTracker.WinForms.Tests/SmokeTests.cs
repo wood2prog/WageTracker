@@ -3,10 +3,12 @@ using System.Runtime.ExceptionServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application;
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Settings;
 using WageTracker.Application.TimeTracking;
 using WageTracker.Domain.Calendar;
+using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Infrastructure;
@@ -129,6 +131,40 @@ public sealed class SmokeTests : IDisposable
         Assert.Equal(41.5m, saved?.Hours);
     }
 
+    [Fact]
+    public void Unexpected_errors_are_logged_and_expected_ones_are_not()
+    {
+        var log = new RecordingErrorLog();
+        RunSta(() =>
+        {
+            Ui.ErrorLog = log;
+            try
+            {
+                Ui.ShowError(null, new DomainException("Not allowed."));
+                Ui.ShowError(null, new InvalidOperationException("Boom."));
+            }
+            finally
+            {
+                Ui.ErrorLog = null;
+            }
+        });
+
+        var logged = Assert.Single(log.Errors);
+        Assert.Equal("Boom.", logged.Message);
+        Assert.Equal("Problem: Not allowed.", _messages[0]);
+        Assert.Equal(
+            $"Problem: Something went wrong.\n\nBoom.\n\nThe details were saved to the error log in {log.Folder}.", _messages[1]);
+    }
+
+    private sealed class RecordingErrorLog : IErrorLog
+    {
+        public List<Exception> Errors { get; } = [];
+
+        public string Folder => @"C:\Logs";
+
+        public void Log(string context, Exception error) => Errors.Add(error);
+    }
+
     private ServiceProvider BuildServices() => new ServiceCollection()
         .AddWageTrackerApplication()
         .AddWageTrackerInfrastructure(o =>
@@ -136,6 +172,7 @@ public sealed class SmokeTests : IDisposable
             o.DatabasePath = Path.Combine(_folder, "test.db");
             o.ReportsFolder = Path.Combine(_folder, "Reports");
             o.BackupsFolder = Path.Combine(_folder, "Backups");
+            o.LogsFolder = Path.Combine(_folder, "Logs");
         })
         .AddTransient<MainForm>()
         .BuildServiceProvider();

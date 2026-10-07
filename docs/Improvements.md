@@ -24,7 +24,11 @@ current values filled in for existing rows. Capture them at lock time and read t
 
 ## 2. Add a log file for unexpected errors
 
-- [ ] Done
+- [x] Done
+
+`IErrorLog` is an Application port; `FileErrorLog` writes `WageTracker.log` under `StorageOptions.LogsFolder` and keeps one
+`WageTracker.old.log` once the file passes 1 MB. The error dialog says where the log is, and File > Open error log folder
+opens it. Expected errors (rule violations, missing records, bad input) aren't logged.
 
 **Problem:** Unexpected exceptions only show `ex.Message` in a dialog (`Ui.ShowError`), so the stack trace is lost.
 During the real-data trial there's nothing to look at after the fact.

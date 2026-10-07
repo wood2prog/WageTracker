@@ -54,6 +54,7 @@ internal sealed class MainForm : AppForm
         file.DropDownItems.Add("&Settings...", null, OnSettings);
         file.DropDownItems.Add("Open &reports folder", null, (_, _) => OpenFolder(storage.ReportsFolder));
         file.DropDownItems.Add("Open &backups folder", null, (_, _) => OpenFolder(storage.BackupsFolder));
+        file.DropDownItems.Add("Open error &log folder", null, (_, _) => OpenFolder(storage.LogsFolder));
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add("E&xit", null, (_, _) => Close());
         var menu = new MenuStrip();

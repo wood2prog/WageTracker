@@ -17,4 +17,8 @@ public sealed class StorageOptions
     /// <summary>The folder database backups are written to, in Documents so they are easy to find.</summary>
     public string BackupsFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WageTracker Backups");
+
+    /// <summary>The folder the error log is written to, next to the database.</summary>
+    public string LogsFolder { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WageTracker", "logs");
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application.Abstractions;
+using WageTracker.Infrastructure.Logging;
 using WageTracker.Infrastructure.Persistence;
 using WageTracker.Infrastructure.Reports;
 
@@ -8,7 +9,7 @@ namespace WageTracker.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers the SQLite repositories, the database backup, and the PDF report writers. The database is created and migrated
+    /// Registers the SQLite repositories, the database backup, the PDF report writers, and the error log. The database is created and migrated
     /// the first time it is opened.
     /// </summary>
     public static IServiceCollection AddWageTrackerInfrastructure(this IServiceCollection services, Action<StorageOptions>? configure = null)
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.AddSingleton<IPayrollReportWriter, PdfPayrollReportWriter>();
         services.AddSingleton<IHoursReportWriter, PdfHoursReportWriter>();
         services.AddSingleton<IDatabaseBackup, SqliteDatabaseBackup>();
+        services.AddSingleton<IErrorLog, FileErrorLog>();
         return services;
     }
 }
