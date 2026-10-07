@@ -20,19 +20,7 @@ public sealed class PayrollService(
     /// The payroll for the period containing <paramref name="date"/>: the stored statements if the
     /// period is locked, otherwise a preview calculated from the current data.
     /// </summary>
-    public async Task<PayrollRunDto> GetRunAsync(DateOnly date)
-    {
-        var current = await settings.RequireAsync();
-        var staff = await employees.ListAsync();
-
-        if (await LockedRunContainingAsync(date) is { } locked)
-            return ToDto(locked, staff);
-
-        var period = current.PeriodContaining(date);
-        var statements = await CalculateAllAsync(staff, period, current);
-        return new PayrollRunDto(period.Start, period.End, period.WeekCount, current.PayoutDateFor(period),
-            false, null, ToDtos(statements, staff));
-    }
+    public async Task<PayrollRunDto> GetRunAsync(DateOnly date) => (await GetReportAsync(date)).Run;
 
     /// <summary>
     /// Calculates every employee's statement for the period containing <paramref name="date"/>, locks the
@@ -52,42 +40,48 @@ public sealed class PayrollService(
             throw new DomainException(
                 $"Pay periods are finalized in order. Finalize the period starting {latest.Period.End.AddDays(1):yyyy-MM-dd} first.");
 
-        var staff = await employees.ListAsync();
         var run = new PayrollRun(period, current.PayoutDateFor(period));
-        run.Lock(await CalculateAllAsync(staff, period, current), clock.Now);
+        run.Lock(await CalculateAllAsync(period, current), clock.Now, current.CompanyName, current.CompanyLogo);
         await runs.AddAsync(run);
 
-        var dto = ToDto(run, staff);
-        return new FinalizeResult(dto, await reportWriter.WriteAsync(Report(dto, current)));
+        var report = Report(run);
+        return new FinalizeResult(report.Run, await reportWriter.WriteAsync(report));
     }
 
     /// <summary>Writes the report again for a locked period, for example if the first copy was lost.</summary>
     public async Task<string> ExportReportAsync(DateOnly date)
     {
-        var current = await settings.RequireAsync();
         var run = await LockedRunContainingAsync(date)
             ?? throw new DomainException($"The pay period containing {date:yyyy-MM-dd} has not been finalized yet.");
-        return await reportWriter.WriteAsync(Report(ToDto(run, await employees.ListAsync()), current));
+        return await reportWriter.WriteAsync(Report(run));
     }
 
     /// <summary>
     /// The payroll for the period containing <paramref name="date"/>, as <see cref="GetRunAsync"/> gives it,
-    /// with the company details for a report header.
+    /// with the company details for a report header: those stored with the run if it is locked, otherwise the current ones.
     /// </summary>
-    public async Task<PayrollReport> GetReportAsync(DateOnly date) =>
-        Report(await GetRunAsync(date), await settings.RequireAsync());
+    public async Task<PayrollReport> GetReportAsync(DateOnly date)
+    {
+        var current = await settings.RequireAsync();
+        if (await LockedRunContainingAsync(date) is { } locked)
+            return Report(locked);
 
-    private static PayrollReport Report(PayrollRunDto run, PayrollSettings current) =>
-        new(run, current.CompanyName, current.CompanyLogo);
+        var period = current.PeriodContaining(date);
+        var preview = new PayrollRunDto(period.Start, period.End, period.WeekCount, current.PayoutDateFor(period),
+            false, null, ToDtos(await CalculateAllAsync(period, current)));
+        return new PayrollReport(preview, current.CompanyName, current.CompanyLogo);
+    }
+
+    private static PayrollReport Report(PayrollRun run) => new(ToDto(run), run.CompanyName, run.CompanyLogo);
 
     private async Task<PayrollRun?> LockedRunContainingAsync(DateOnly date) =>
         (await runs.ListLockedOverlappingAsync(date, date)).SingleOrDefault();
 
     /// <summary>Statements for everyone employed on at least one day of the period.</summary>
-    private async Task<List<PayStatement>> CalculateAllAsync(IEnumerable<Employee> staff, PayPeriod period, PayrollSettings current)
+    private async Task<List<PayStatement>> CalculateAllAsync(PayPeriod period, PayrollSettings current)
     {
         var statements = new List<PayStatement>();
-        foreach (var employee in staff.Where(e => e.IsEmployedDuring(period.Start, period.End)))
+        foreach (var employee in (await employees.ListAsync()).Where(e => e.IsEmployedDuring(period.Start, period.End)))
             statements.Add(await CalculateAsync(employee, period, current, await PreviousStatementAsync(employee, period, current)));
         return statements;
     }
@@ -117,16 +111,10 @@ public sealed class PayrollService(
         return await CalculateAsync(employee, current.PeriodContaining(dayBefore), current, previous: null);
     }
 
-    private static PayrollRunDto ToDto(PayrollRun run, IEnumerable<Employee> staff) =>
+    private static PayrollRunDto ToDto(PayrollRun run) =>
         new(run.Period.Start, run.Period.End, run.Period.WeekCount, run.PayoutDate, run.IsLocked, run.LockedAt,
-            ToDtos(run.Statements, staff));
+            ToDtos(run.Statements));
 
-    private static List<PayStatementDto> ToDtos(IEnumerable<PayStatement> statements, IEnumerable<Employee> staff)
-    {
-        var names = staff.ToDictionary(e => e.Id, e => e.FullName);
-        return statements
-            .Select(s => PayStatementDto.From(s, names.GetValueOrDefault(s.EmployeeId, "(unknown employee)")))
-            .OrderBy(s => s.EmployeeName)
-            .ToList();
-    }
+    private static List<PayStatementDto> ToDtos(IEnumerable<PayStatement> statements) =>
+        statements.Select(PayStatementDto.From).OrderBy(s => s.EmployeeName).ToList();
 }

@@ -183,5 +183,19 @@ internal static class Schema
 
         DROP TABLE salary_week_days;
         """,
+
+        // Locked runs keep the names and company details they were reported with. Runs locked before this take the current ones.
+        """
+        ALTER TABLE pay_statements ADD COLUMN employee_name TEXT NOT NULL DEFAULT '';
+        UPDATE pay_statements
+        SET employee_name = COALESCE(
+            (SELECT e.first_name || ' ' || e.last_name FROM employees e WHERE e.id = pay_statements.employee_id), '');
+
+        ALTER TABLE payroll_runs ADD COLUMN company_name TEXT NULL;
+        ALTER TABLE payroll_runs ADD COLUMN company_logo BLOB NULL;
+        UPDATE payroll_runs
+        SET company_name = (SELECT company_name FROM settings WHERE id = 1),
+            company_logo = (SELECT company_logo FROM settings WHERE id = 1);
+        """,
     ];
 }

@@ -12,6 +12,7 @@ namespace WageTracker.Domain.Payroll;
 /// </summary>
 public sealed class PayStatement(
     Guid employeeId,
+    string employeeName,
     PayPeriod period,
     DateOnly payoutDate,
     IReadOnlyList<WeekSummary> weeks,
@@ -26,6 +27,9 @@ public sealed class PayStatement(
     decimal vacationPayout)
 {
     public Guid EmployeeId { get; } = employeeId;
+
+    /// <summary>The employee's full name when the statement was calculated.</summary>
+    public string EmployeeName { get; } = employeeName;
 
     public PayPeriod Period { get; } = period;
 
@@ -150,6 +154,7 @@ public sealed class PayStatement(
 
         return new PayStatement(
             employee.Id,
+            employee.FullName,
             period,
             settings.PayoutDateFor(period),
             weeks,

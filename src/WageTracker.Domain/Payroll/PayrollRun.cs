@@ -10,15 +10,15 @@ public enum PayrollRunStatus
 
 /// <summary>
 /// Payroll for one pay period. It is locked when the report for the payroll accountant is created,
-/// which stores every employee's statement as a snapshot. After that, nothing dated inside the
-/// period can change.
+/// which stores every employee's statement and the company details for the report header as a
+/// snapshot. After that, nothing dated inside the period can change.
 /// </summary>
 public sealed class PayrollRun
 {
     private readonly List<PayStatement> _statements;
 
     public PayrollRun(PayPeriod period, DateOnly payoutDate)
-        : this(Guid.NewGuid(), period, payoutDate, PayrollRunStatus.Open, null, [])
+        : this(Guid.NewGuid(), period, payoutDate, PayrollRunStatus.Open, null, null, null, [])
     {
     }
 
@@ -28,6 +28,8 @@ public sealed class PayrollRun
         DateOnly payoutDate,
         PayrollRunStatus status,
         DateTime? lockedAt,
+        string? companyName,
+        byte[]? companyLogo,
         IEnumerable<PayStatement> statements)
     {
         Id = id;
@@ -35,6 +37,8 @@ public sealed class PayrollRun
         PayoutDate = payoutDate;
         Status = status;
         LockedAt = lockedAt;
+        CompanyName = companyName;
+        CompanyLogo = companyLogo;
         _statements = statements.ToList();
     }
 
@@ -50,12 +54,21 @@ public sealed class PayrollRun
 
     public DateTime? LockedAt { get; private set; }
 
+    /// <summary>The company name when the run was locked.</summary>
+    public string? CompanyName { get; private set; }
+
+    /// <summary>The company logo when the run was locked.</summary>
+    public byte[]? CompanyLogo { get; private set; }
+
     public IReadOnlyList<PayStatement> Statements => _statements;
 
     public PayStatement? StatementFor(Guid employeeId) => _statements.SingleOrDefault(s => s.EmployeeId == employeeId);
 
-    /// <summary>Locks the run with the final statements. Called when the payroll report is created.</summary>
-    public void Lock(IEnumerable<PayStatement> statements, DateTime lockedAt)
+    /// <summary>
+    /// Locks the run with the final statements and the company details for the report header. Called when
+    /// the payroll report is created.
+    /// </summary>
+    public void Lock(IEnumerable<PayStatement> statements, DateTime lockedAt, string? companyName, byte[]? companyLogo)
     {
         if (IsLocked)
             throw new DomainException($"Pay period {Period} is already locked.");
@@ -70,6 +83,8 @@ public sealed class PayrollRun
         _statements.AddRange(final);
         Status = PayrollRunStatus.Locked;
         LockedAt = lockedAt;
+        CompanyName = companyName;
+        CompanyLogo = companyLogo;
     }
 
     /// <summary>Throws if <paramref name="date"/> is inside this period and the period is locked.</summary>

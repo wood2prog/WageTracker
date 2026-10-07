@@ -56,6 +56,30 @@ public class PayrollServiceTests
     }
 
     [Fact]
+    public async Task A_locked_period_keeps_the_names_and_company_details_it_was_reported_with()
+    {
+        var app = new TestApp();
+        var ada = await app.AddHourlyAsync(20m);
+        app.CurrentSettings.SetCompanyName("Acme Tools");
+        app.CurrentSettings.SetCompanyLogo([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+        await app.PayrollService.FinalizeAsync(Sunday);
+
+        await app.EmployeeService.UpdateAsync(ada.Id, new Employees.EmployeeInput(
+            "Ada", "King", ada.BirthDate, ada.HireDate, ada.EndDate, ada.EmploymentType, ada.CompensationType, 20m, false, 50m, 10));
+        app.CurrentSettings.SetCompanyName("Acme Hardware");
+        app.CurrentSettings.SetCompanyLogo(null);
+        await app.PayrollService.ExportReportAsync(Sunday);
+        var report = await app.PayrollService.GetReportAsync(Sunday);
+
+        Assert.Equal("Ada Lovelace", app.Reports.Written.Last().Run.Statements.Single().EmployeeName);
+        Assert.Equal("Acme Tools", app.Reports.Written.Last().CompanyName);
+        Assert.Equal("Ada Lovelace", report.Run.Statements.Single().EmployeeName);
+        Assert.Equal("Acme Tools", report.CompanyName);
+        Assert.NotNull(report.CompanyLogo);
+        Assert.Equal("Acme Hardware", (await app.PayrollService.GetReportAsync(Sunday.AddDays(7))).CompanyName);
+    }
+
+    [Fact]
     public async Task Time_cannot_be_changed_in_a_finalized_period()
     {
         var app = new TestApp();

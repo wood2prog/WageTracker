@@ -43,9 +43,9 @@ public sealed record PayStatementDto(
     /// <summary>All hours paid for: for salary, the hours the salary covers rather than the hours recorded.</summary>
     public decimal CompensatedHours => CompensatedRegularHours + CompensatedOvertimeHours;
 
-    internal static PayStatementDto From(PayStatement s, string employeeName) => new(
+    internal static PayStatementDto From(PayStatement s) => new(
         s.EmployeeId,
-        employeeName,
+        s.EmployeeName,
         s.CompensationType,
         s.HourlyRate,
         s.OvertimeMultiplier,

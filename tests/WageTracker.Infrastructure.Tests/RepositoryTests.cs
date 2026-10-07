@@ -203,7 +203,7 @@ public sealed class RepositoryTests : IDisposable
         var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m, overtimeEligible: false));
         var period = settings.PeriodContaining(Sunday);
         var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([PayStatement.Calculate(employee, period, settings, [], [], null)], new DateTime(2026, 9, 14, 9, 30, 0));
+        run.Lock([PayStatement.Calculate(employee, period, settings, [], [], null)], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);
 
@@ -256,6 +256,39 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Upgrading_fills_in_locked_names_and_company_details_from_the_current_ones()
+    {
+        Directory.CreateDirectory(_db.Folder);
+        await using (var v5 = new SqliteConnection($"Data Source={_db.Options.DatabasePath};Pooling=False"))
+        {
+            await v5.OpenAsync();
+            using var command = v5.CreateCommand();
+            command.CommandText = string.Join(";", Schema.Migrations[..5]) + """
+                ;
+                PRAGMA user_version = 5;
+                INSERT INTO settings (id, frequency, payout_day_of_month, overtime_threshold_hours, time_off_counts_toward_overtime,
+                    company_name, company_logo)
+                VALUES (1, 'Weekly', 1, '40', 1, 'Acme Tools', X'010203');
+                INSERT INTO employees (id, first_name, last_name, birth_date, hire_date, employment_type, compensation_type,
+                    compensation_amount, overtime_eligible, overtime_percentage, vacation_days_permitted)
+                VALUES ('00000000-0000-0000-0000-00000000000a', 'Ada', 'Lovelace', '1990-01-01', '2020-01-01', 'FullTime', 'Hourly', '20', 1, '50', 10);
+                INSERT INTO payroll_runs (id, period_start, period_end, week_count, payout_date, status, locked_at)
+                VALUES ('00000000-0000-0000-0000-000000000001', '2026-09-06', '2026-09-12', 1, '2026-10-01', 'Locked', '2026-09-14T09:00:00.0000000');
+                INSERT INTO pay_statements (run_id, employee_id, compensation_type, hourly_rate, overtime_multiplier, base_pay,
+                    overtime_pay, deferred_overtime_pay, vacation_days_paid_out, vacation_payout)
+                VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'Hourly', '20', '1.5', '800', '0', '0', 0, '0');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var run = (await new SqlitePayrollRunRepository(_db.Factory).GetByPeriodStartAsync(Sunday))!;
+
+        Assert.Equal("Ada Lovelace", run.Statements.Single().EmployeeName);
+        Assert.Equal("Acme Tools", run.CompanyName);
+        Assert.Equal([1, 2, 3], run.CompanyLogo);
+    }
+
+    [Fact]
     public async Task Locked_runs_round_trip_with_exact_statement_values()
     {
         var settings = await SavedSettingsAsync();
@@ -265,7 +298,7 @@ public sealed class RepositoryTests : IDisposable
         var entries = Enumerable.Range(0, 5).Select(i => new TimeEntry(Guid.NewGuid(), employee.Id, start.AddDays(i), start.AddDays(i).AddHours(9))).ToList();
         var statement = PayStatement.Calculate(employee, period, settings, entries, [], null);
         var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([statement], new DateTime(2026, 9, 14, 9, 30, 0));
+        run.Lock([statement], new DateTime(2026, 9, 14, 9, 30, 0), "Acme Tools", [1, 2, 3]);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);
 
@@ -275,6 +308,9 @@ public sealed class RepositoryTests : IDisposable
         Assert.True(loaded.IsLocked);
         Assert.Equal(run.LockedAt, loaded.LockedAt);
         Assert.Equal(run.PayoutDate, loaded.PayoutDate);
+        Assert.Equal("Acme Tools", loaded.CompanyName);
+        Assert.Equal([1, 2, 3], loaded.CompanyLogo);
+        Assert.Equal(employee.FullName, loadedStatement.EmployeeName);
         Assert.Equal(statement.HourlyRate, loadedStatement.HourlyRate); // 24.0384615... kept exactly
         Assert.Equal(statement.DeferredOvertimePay, loadedStatement.DeferredOvertimePay);
         Assert.Equal(statement.GrossPay, loadedStatement.GrossPay);

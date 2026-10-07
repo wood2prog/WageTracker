@@ -13,7 +13,7 @@ public class PayrollRunTests
         var period = settings.Schedule.PeriodContaining(Sunday);
         var statement = PayStatement.Calculate(employee, period, settings, WorkWeek(employee, 8m), [], null);
         var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([statement], new DateTime(2026, 9, 14, 9, 0, 0));
+        run.Lock([statement], new DateTime(2026, 9, 14, 9, 0, 0), null, null);
         return (run, statement);
     }
 
@@ -58,7 +58,7 @@ public class PayrollRunTests
     {
         var (run, statement) = LockedRun();
 
-        Assert.Throws<DomainException>(() => run.Lock([statement], DateTime.Now));
+        Assert.Throws<DomainException>(() => run.Lock([statement], DateTime.Now, null, null));
     }
 
     [Fact]
@@ -67,6 +67,6 @@ public class PayrollRunTests
         var (_, statement) = LockedRun();
         var nextWeek = new PayrollRun(Settings().Schedule.PeriodContaining(Sunday.AddDays(7)), new DateOnly(2026, 10, 10));
 
-        Assert.Throws<DomainException>(() => nextWeek.Lock([statement], DateTime.Now));
+        Assert.Throws<DomainException>(() => nextWeek.Lock([statement], DateTime.Now, null, null));
     }
 }

@@ -27,20 +27,22 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         using var tx = connection.BeginTransaction();
 
         connection.Execute(tx, """
-            INSERT INTO payroll_runs (id, period_start, period_end, week_count, payout_date, status, locked_at)
-            VALUES ($id, $start, $end, $weeks, $payout, $status, $lockedAt)
+            INSERT INTO payroll_runs (id, period_start, period_end, week_count, payout_date, status, locked_at,
+                company_name, company_logo)
+            VALUES ($id, $start, $end, $weeks, $payout, $status, $lockedAt, $companyName, $companyLogo)
             """,
             ("$id", run.Id), ("$start", run.Period.Start), ("$end", run.Period.End), ("$weeks", run.Period.WeekCount),
-            ("$payout", run.PayoutDate), ("$status", run.Status), ("$lockedAt", run.LockedAt));
+            ("$payout", run.PayoutDate), ("$status", run.Status), ("$lockedAt", run.LockedAt),
+            ("$companyName", run.CompanyName), ("$companyLogo", run.CompanyLogo));
 
         foreach (var s in run.Statements)
         {
             connection.Execute(tx, """
-                INSERT INTO pay_statements (run_id, employee_id, compensation_type, hourly_rate, overtime_multiplier,
+                INSERT INTO pay_statements (run_id, employee_id, employee_name, compensation_type, hourly_rate, overtime_multiplier,
                     overtime_eligible, base_pay, overtime_pay, deferred_overtime_pay, vacation_days_paid_out, vacation_payout)
-                VALUES ($run, $e, $type, $rate, $multiplier, $otEligible, $base, $ot, $deferred, $vacationDays, $vacationPay)
+                VALUES ($run, $e, $name, $type, $rate, $multiplier, $otEligible, $base, $ot, $deferred, $vacationDays, $vacationPay)
                 """,
-                ("$run", run.Id), ("$e", s.EmployeeId), ("$type", s.CompensationType), ("$rate", s.HourlyRate),
+                ("$run", run.Id), ("$e", s.EmployeeId), ("$name", s.EmployeeName), ("$type", s.CompensationType), ("$rate", s.HourlyRate),
                 ("$multiplier", s.OvertimeMultiplier), ("$otEligible", s.OvertimeEligible), ("$base", s.BasePay), ("$ot", s.OvertimePay),
                 ("$deferred", s.DeferredOvertimePay), ("$vacationDays", s.VacationDaysPaidOut), ("$vacationPay", s.VacationPayout));
 
@@ -67,13 +69,16 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
             PayoutDate = r.Date("payout_date"),
             Status = r.Enum<PayrollRunStatus>("status"),
             LockedAt = r.DateTimeOrNull("locked_at"),
+            CompanyName = r.TextOrNull("company_name"),
+            CompanyLogo = r.BlobOrNull("company_logo"),
         }, parameters);
 
         var result = new List<PayrollRun>();
         foreach (var run in runs)
         {
             var statements = await LoadStatementsAsync(connection, run.Id, run.Period, run.PayoutDate);
-            result.Add(new PayrollRun(run.Id, run.Period, run.PayoutDate, run.Status, run.LockedAt, statements));
+            result.Add(new PayrollRun(run.Id, run.Period, run.PayoutDate, run.Status, run.LockedAt,
+                run.CompanyName, run.CompanyLogo, statements));
         }
         return result;
     }
@@ -93,6 +98,7 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
             var employeeId = r.Guid("employee_id");
             return new PayStatement(
                 employeeId,
+                r.Text("employee_name"),
                 period,
                 payoutDate,
                 weeks[employeeId].ToList(),
