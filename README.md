@@ -63,7 +63,7 @@ When you change someone's pay, overtime, or full-time status, **Pay changes star
 To see any week for one person, select them under **People** and click **Hours and days off...**. Weeks run Sunday through Saturday.
 
 - **Time worked**: for employees entered daily, type each shift's start, end, and unpaid break into the week. A row is saved when you leave it. A shift can be at most 24 hours long, can't end in the future, and can't overlap another one.
-  For employees entered weekly, type the week's total hours (such as `40` or `38:30`). The week must have started, and a week can have either shifts or a total, not both.
+  For employees entered weekly, type the week's total hours (such as `40` or `38:30`). Then click **Save hours** or press Enter; **Clear** removes it. The week must have started, and a week can have either shifts or a total, not both.
 - **Days off**: book whole days of vacation, sick time, or other types you've added. Company holidays are credited automatically, so you never book them.
 
 The header shows the week's hours, any company holidays, and how much vacation the employee has left this year.
@@ -73,8 +73,8 @@ The header shows the week's hours, any company holidays, and how much vacation t
 This opens on the latest approved period. Choose a pay period to see each employee's pay statement: base pay, overtime, deferred overtime, vacation payout, and gross pay. Select an employee to see their hours week by week.
 
 - An open period shows a **preview** that updates as time is entered.
-- **Approve and create report...** locks the period and writes the PDF report. It first lists anything worth checking, such as an hourly employee with no hours. After that, nothing dated inside the period can be changed. Periods must be approved in order, starting with the first one that has hours, and only after they have ended.
-- **Reopen to correct...** opens the latest approved period again so you can fix a mistake. Enter the reason, make the change, and approve it again. The new PDF is marked as a correction, and the first one is kept.
+- **Approve and make the report...** locks the period and writes the PDF report. It first lists anything worth checking, such as an hourly employee with no hours. After that, nothing dated inside the period can be changed. Periods must be approved in order, starting with the first one that has hours, and only after they have ended.
+- **Reopen to make a change...** opens the latest approved period again so you can fix a mistake. Enter the reason, make the change, and approve it again. The new PDF is marked as a correction, and the first one is kept.
 - **Mark as sent** or **Mark as not sent** corrects whether the report has gone to the accountant.
 - **Create report** with **Payroll report** selected rewrites the PDF for an approved period, for example if the first copy was lost.
 
