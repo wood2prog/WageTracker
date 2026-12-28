@@ -3,8 +3,7 @@
 Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
 2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
 
-**Suggested order:** 33 and 26–28 (the rest of the guided path), 31 (wording), 18–20 (security basics), 3 (CI), then the rest. 12–17, 24, 25,
-29, 30, 32, and 36 are done.
+**Still open:** 22, which needs a code-signing certificate, and 37, which needs an accountant. Everything else is done.
 
 # Review of 2026-12-28
 
@@ -43,13 +42,15 @@ code or looking at the screens.
 
 ## Security and privacy
 
-- [ ] **18. Backups are unencrypted, in Documents.** They hold names, birth dates, and pay. Where OneDrive syncs
+- [x] **18. Backups are unencrypted, in Documents.** They hold names, birth dates, and pay. Where OneDrive syncs
   Documents, they go to the cloud. *Fix:* encrypt backups with a password the owner can recover from, and let the user choose the folder. Keep one copy off the computer, because the default folder is
   on the same disk when OneDrive is off.
   *Decided 2026-12-28:* the owner doesn't want the payroll PDF encrypted or password protected. This item is only about backups and where files go.
-- [ ] **19. There is no sign-in, and the database isn't encrypted.** Anyone using the Windows account can see and change all
+  *Done 2026-12-28:* With a password (19), backups are encrypted too, including the ones made before it was added. Without one they stay readable, and Settings > Security says so. Settings > Backups chooses the folder and a second one, such as a USB drive, that gets a copy of each backup. If a folder isn't available, the app says so and still backs up to the usual one. The PDF reports are never encrypted.
+- [x] **19. There is no sign-in, and the database isn't encrypted.** Anyone using the Windows account can see and change all
   pay. *Fix:* add an app password with an automatic lock, and encrypt the database (SQLCipher, or a key protected by Windows).
   A password screen without encryption only hides the data. Until then, recommend a separate Windows account and BitLocker.
+  *Done 2026-12-28:* An optional password encrypts the database (SQLite3 Multiple Ciphers). The home screen offers it once, and Settings > Security adds, changes, or removes it. A recovery code, shown once, also opens it, and without either one the records can't be read. WageTracker locks after 15 minutes without use, which can be changed. Changing the password doesn't change the key inside, so someone who has both an old backup and its old password could work out the key; removing the password and adding it again makes a new one.
 - [x] **20. There is no history of changes.** Edits to hours, pay, and settings leave no trace. *Fix:* add an append-only log
   of what changed, when, from what, to what, and by which Windows user.
   *Done 2026-12-28:* File > Change history. Every repository is wrapped in one that records what a write changed, with the time and Windows user. The table refuses edits and deletions, though someone who can open the database file with other tools could still replace the whole file; a password (19) is what prevents that. Changes made before this update aren't in it.
@@ -57,9 +58,12 @@ code or looking at the screens.
   saved. *Fix:* remove it or make it optional and blank.
   *Done 2026-12-28:* Optional and blank. Dates already saved are kept, including any made up by the old form; clear the box to remove one.
 - [ ] **22. The installer isn't signed.** Windows shows an unknown-publisher warning. *Fix:* sign the exe and MSI.
-- [ ] **23. Each Windows user gets a separate, empty database.** The app installs for everyone, but its data is per user, so a
+  *2026-12-28:* The installer build signs the app and the MSI when it is given a certificate (see the README). **Still open:** the
+  owner has to buy a code-signing certificate. The signing step hasn't been run with one.
+- [x] **23. Each Windows user gets a separate, empty database.** The app installs for everyone, but its data is per user, so a
   second person sees a blank app. *Fix:* explain it at setup, or support a shared location with sign-in. Also allow only
   one running copy.
+  *Done 2026-12-28:* Setup says that the records belong to this Windows account and that another account gets its own. Only one copy of the app can have a database open. Sharing one database between accounts isn't supported.
 
 ## Ease of use
 
@@ -104,7 +108,8 @@ code or looking at the screens.
   notice. *Fix:* explain it in the check step, and make it a setting, since many companies carry days over.
   *2026-12-28:* The check step explains it. **Still open:** the setting.
   *Done 2026-12-28:* Settings has **Vacation left at year end**: paid out (as before), carried over, or lost. Someone who leaves is always paid for theirs. The days carried are stored on the statement that closes the year, so reopening that period takes them back.
-- [ ] **35. Restoring a backup means renaming files by hand.** *Fix:* add Restore from backup in the app.
+- [x] **35. Restoring a backup means renaming files by hand.** *Fix:* add Restore from backup in the app.
+  *Done 2026-12-28:* File > Restore from a backup lists the backups or takes any file. It is also offered in first-time setup, on the unlock window, and when the database can't be read. The backup is checked first, and what it replaces is kept in the backups folder and never pruned.
 
 ## Decisions to make first
 

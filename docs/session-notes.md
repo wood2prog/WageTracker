@@ -1,5 +1,19 @@
 # Session notes
 
+## 2026-12-28: Password, encrypted backups, restore, and signing step (items 18, 19, 23, 35, part of 22)
+
+- SQLite now comes from `SQLite3MC.PCLRaw.bundle`. Its online backup refuses to copy between plain and encrypted databases, and two such copies of the same data differ, so backups copy the file itself under a write lock. That keeps the "skip if unchanged" check working.
+- The key is random and sealed with the password and the recovery code. Changing the password keeps the key; removing and adding the password replaces it.
+- When a password is added, existing backups are encrypted too. Files that can't be, and folders that aren't plugged in, are listed for the user.
+- Migration 14 adds the backup folders, the lock time, and the declined offer to `app_preferences`.
+- `.gitignore` skips folders named `Backup*`, so the restore window is in `Restoring/`.
+- The new screens were checked as images at 100% scaling.
+
+## 2026-12-28: Shift grid, plain wording, structure backlog, and change history (items 4–11, 20, 26–28, 31, 34)
+
+- What changed for each item is noted under it in `docs/Improvements.md`.
+- Migrations 10–13 add the company profile and app preferences tables, unpaid breaks, the unused vacation setting, and `change_log`.
+
 ## 2026-12-28: Fixed the Add employee window (items 21 and 33)
 
 - The hire date, last day, and birth date start blank (`OptionalDatePicker`). The birth date was kept as optional, not dropped, because the spec lists it.

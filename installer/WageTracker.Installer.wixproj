@@ -18,6 +18,18 @@
     <DefineConstants>PublishDir=$(AppPublishDir);IconPath=..\src\WageTracker.WinForms\Resources\WageTracker.ico</DefineConstants>
   </PropertyGroup>
 
+  <!--
+    Signs the app and the MSI if a code-signing certificate from the Windows certificate store is named:
+      dotnet build installer -c Release -p:SigningThumbprint=<thumbprint>
+    It needs signtool.exe from the Windows SDK. If it isn't on the PATH, pass -p:SignTool="<full path>".
+  -->
+  <PropertyGroup Condition="'$(SigningThumbprint)' != ''">
+    <SignOutput>true</SignOutput>
+    <SignTool Condition="'$(SignTool)' == ''">signtool.exe</SignTool>
+    <TimestampServer Condition="'$(TimestampServer)' == ''">http://timestamp.digicert.com</TimestampServer>
+    <SignCommand>"$(SignTool)" sign /sha1 $(SigningThumbprint) /fd SHA256 /tr $(TimestampServer) /td SHA256</SignCommand>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="6.0.1" />
   </ItemGroup>
@@ -28,6 +40,13 @@
     <MSBuild Projects="$(AppProject)"
              Targets="Restore;Publish"
              Properties="Configuration=Release;RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(AppPublishDir);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <Exec Condition="'$(SignOutput)' == 'true'"
+          Command="$(SignCommand) &quot;$(AppPublishDir)WageTracker.exe&quot; &quot;$(AppPublishDir)WageTracker.dll&quot; &quot;$(AppPublishDir)WageTracker.Domain.dll&quot; &quot;$(AppPublishDir)WageTracker.Application.dll&quot; &quot;$(AppPublishDir)WageTracker.Infrastructure.dll&quot;" />
+  </Target>
+
+  <!-- WiX calls this once the MSI is built, if SignOutput is true. -->
+  <Target Name="SignMsi">
+    <Exec Command="$(SignCommand) &quot;%(SignMsi.FullPath)&quot;" />
   </Target>
 
 </Project>

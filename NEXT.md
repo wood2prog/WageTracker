@@ -1,19 +1,23 @@
 # Next
 
-**State (2026-12-28):** v1.2.3 plus, on branch `guided-path`: the fixes for items 12–17, the guided path (24, 29, 30), the
-first-time setup wizard (25, 32), and the Add employee window (21, 33). All tests pass. The database schema went from version 6
-to 9. The version number hasn't been raised, the installer hasn't been rebuilt, and the new build hasn't been opened against the
-real database.
+**State (2026-12-28):** v1.2.3 plus everything in `docs/Improvements.md` except items 22 and 37, on branch `guided-path`. Nothing is
+pushed. All tests pass and the installer builds. The database schema went from version 6 to 14.
 
-**Decided by the owner:** the home screen is good so far. The payroll PDF is not to be encrypted or password protected (18). The
-monthly payday stays (36). Having an accountant confirm the pay rules (37) waits for a later session.
+**Waiting on the owner:**
 
-**Not checked yet:** the new screens at display scaling above 100% or in high contrast, picking a date from the drop-down calendar
-in the Add employee window, and anything with the owner's real data. The email and folder buttons were tested with a stand-in, not
-a real mail program.
+- **22, signing:** needs a code-signing certificate. The installer build signs when given one (README, For developers), but that step has
+  never been run.
+- **37, pay rules:** needs an accountant. The owner put it off to a later session.
 
-**Read:** [docs/Improvements.md](docs/Improvements.md), items 26–28 and 31.
+**Decided by the owner:** the payroll PDF is not to be encrypted or password protected (18). The monthly payday stays (36).
 
-**Next step:** entering shifts (28, then the rest of 27: a faster way to enter shifts, "copy last week", and unpaid breaks), and
-turning off the People buttons when no one is selected (26). Then the plain wording everywhere else (31): Past pay periods still
-says "Finalize" where home says "Approve". After that, security (18–20) and CI (3).
+**Not checked yet:**
+
+- The new build hasn't been opened against the real database, and the new MSI hasn't been installed. The first start upgrades the
+  database and saves a copy next to it first.
+- Display scaling above 100%, high contrast, the drop-down calendars, and a real mail program.
+- A real USB drive as the second backups folder, and the lock with a file dialog or message box open.
+- The GitHub Actions workflow has never run, because nothing has been pushed.
+
+**Next step:** try the build with a copy of the real data, raise `<Version>` in the WinForms csproj, build the installer, and merge
+`guided-path` into `main`.
