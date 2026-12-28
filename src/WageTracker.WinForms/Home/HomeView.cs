@@ -43,7 +43,7 @@ internal sealed class HomeView : UserControl, IView
 
         _unsent = Build.Bar(_unsentText, Build.Button("Send it now", async (_, _) => { _sendLater = false; await OpenNextStepAsync(); }));
         _unsent.BackColor = Theme.Question;
-        _path = new PathBar(async step => await GoAsync(step));
+        _path = new PathBar(["Enter hours", "Check and fix", "Approve", "Send to accountant"], async step => await GoAsync((PathStep)step));
         _hours = new HoursStep(timeEntries, team);
 
         _hours.Next += async () => await GoAsync(PathStep.Check);
@@ -153,12 +153,14 @@ internal sealed class HomeView : UserControl, IView
         ShowPage();
     }
 
+    private StepState State(PathStep step) =>
+        _justSent || step < _step || (step == PathStep.Approve && _state!.Run.IsLocked && _step != step) ? StepState.Done
+        : step == _step ? StepState.Now
+        : StepState.Ahead;
+
     private void ShowPage()
     {
-        _path.Show(
-            s => _justSent || s < _step || (s == PathStep.Approve && _state!.Run.IsLocked && _step != s) ? StepState.Done
-                : s == _step ? StepState.Now : StepState.Ahead,
-            CanOpen);
+        _path.Show(i => State((PathStep)i), i => CanOpen((PathStep)i));
         (Control Page, PathStep Step)[] pages = [(_hours, PathStep.Hours), (_check, PathStep.Check), (_approve, PathStep.Approve), (_send, PathStep.Send)];
         foreach (var (page, step) in pages)
             page.Visible = step == _step;

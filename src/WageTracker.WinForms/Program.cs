@@ -4,7 +4,7 @@ using WageTracker.Application.Abstractions;
 using WageTracker.Application.Settings;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
-using WageTracker.WinForms.Settings;
+using WageTracker.WinForms.Setup;
 using WinFormsApp = System.Windows.Forms.Application;
 
 namespace WageTracker.WinForms;
@@ -48,15 +48,15 @@ internal static class Program
         }
     }
 
-    /// <summary>Opens the settings page for first-time setup when there are no settings yet.</summary>
-    /// <returns>False if the user closed setup without saving, so the app should exit.</returns>
+    /// <summary>Runs first-time setup when there are no settings yet.</summary>
+    /// <returns>False if the user closed setup before it was saved, so the app should exit.</returns>
     private static bool EnsureSettings(IServiceProvider services)
     {
         var settings = services.GetRequiredService<SettingsService>();
         if (Wait(settings.IsConfiguredAsync))
             return true;
 
-        using (var setup = new SettingsForm(settings, services.GetRequiredService<HolidayService>(), firstTimeSetup: true))
+        using (var setup = ActivatorUtilities.CreateInstance<SetupForm>(services))
             setup.ShowDialog();
 
         return Wait(settings.IsConfiguredAsync);

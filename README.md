@@ -22,15 +22,16 @@ Or build once with `dotnet build` and run `src\WageTracker.WinForms\bin\Debug\ne
 
 ## First-time setup
 
-The first time WageTracker starts, it opens the settings page before anything else. Choose:
+The first time WageTracker starts, it asks four things:
 
-- **Pay schedule**: every week, every two weeks, or monthly.
-- **Payout day**: the day of the month (1–28) payroll is paid.
-- **Overtime**: hours per week before overtime starts (40 by default), and whether paid time off counts toward it.
-- **Company name and logo** (optional): shown at the top of the payroll report.
-- **Days of backups to keep**: 10 by default.
+1. **How often you pay**: every week, every two weeks, or once a month. It shows which pay period you are in now.
+2. **Payday**: the day of the month, from 1 to 28.
+3. **Holidays**: tick the ones you give as paid days off. The six most common are already ticked.
+4. **People**: add the people you pay, now or later.
 
-Click **Save and continue**. You can then add time-off types and company holidays, or close the window to start. If you close setup without saving, WageTracker exits and asks again next time.
+The first three answers are saved together when you leave the holidays step. If you close setup before that, WageTracker exits and asks again next time.
+
+**More options...** on the last step opens the settings, which start with the usual choices: overtime after 40 hours a week, paid time off counted toward it, no company name or logo on the report, and 10 days of backups.
 
 Everything can be changed later from **Settings**.
 

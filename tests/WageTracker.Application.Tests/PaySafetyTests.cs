@@ -299,9 +299,7 @@ public class PaySafetyTests
 
         await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.SaveGeneralAsync(general));
         await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.SetCompanyLogoAsync(damaged));
-        app.Settings.Current = null;
-        await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.InitializeAsync(general));
-        Assert.Null(app.Settings.Current);
+        Assert.Equal(0, app.Settings.SaveCount);
     }
 
     [Fact]

@@ -1,5 +1,13 @@
 # Session notes
 
+## 2026-12-28: Built the first-time setup wizard (items 25 and 32)
+
+- `Setup/SetupForm` replaced the first-time mode of `SettingsForm`, which was removed along with `InitializeAsync(GeneralSettingsInput)`.
+- The settings are saved once, when the holidays step is left, so stopping early leaves nothing behind.
+- `PathBar` now takes its step titles, so setup and the guided path share it.
+- The owner is happy with the home screen so far, and doesn't want the payroll PDF encrypted or password protected.
+- The screens were checked as images at 100% scaling, for all three schedules.
+
 ## 2026-12-28: Built the guided path (items 24, 29, and 30)
 
 - The home screen is `Home/HomeView` with four step pages. `PayrollService.GetPathAsync` decides which period it shows.

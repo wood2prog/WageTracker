@@ -12,24 +12,25 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
 
     public async Task<PayrollSettingsDto> GetAsync() => PayrollSettingsDto.From(await settings.RequireAsync());
 
-    /// <summary>First-time setup, with the default Holiday, Vacation, and Sick types.</summary>
-    public async Task<PayrollSettingsDto> InitializeAsync(ScheduleInput schedule, int payoutDayOfMonth)
+    /// <summary>The pay period with <paramref name="date"/> and its payday, under settings that aren't saved yet.</summary>
+    public static PeriodPreviewDto PreviewPeriod(ScheduleInput schedule, int payoutDayOfMonth, DateOnly date)
+    {
+        var preview = PayrollSettings.CreateDefault(schedule.ToSchedule(), payoutDayOfMonth);
+        var period = preview.PeriodContaining(date);
+        return new PeriodPreviewDto(period.Start, period.End, preview.PayoutDateFor(period));
+    }
+
+    /// <summary>
+    /// First-time setup, with the default Holiday, Vacation, and Sick types. Everything is saved at once, so a bad value
+    /// leaves payroll not set up.
+    /// </summary>
+    public async Task<PayrollSettingsDto> InitializeAsync(ScheduleInput schedule, int payoutDayOfMonth, IReadOnlyList<HolidayInput>? holidays = null)
     {
         if (await settings.GetAsync() is not null)
             throw new DomainException("Payroll settings are already set up.");
         var created = PayrollSettings.CreateDefault(schedule.ToSchedule(), payoutDayOfMonth);
-        await settings.SaveAsync(created);
-        return PayrollSettingsDto.From(created);
-    }
-
-    /// <summary>First-time setup from the whole general page, with the default Holiday, Vacation, and Sick types.</summary>
-    public async Task<PayrollSettingsDto> InitializeAsync(GeneralSettingsInput input)
-    {
-        if (await settings.GetAsync() is not null)
-            throw new DomainException("Payroll settings are already set up.");
-        EnsureReadable(input.CompanyLogo);
-        var created = PayrollSettings.CreateDefault(input.Schedule.ToSchedule(), input.PayoutDayOfMonth);
-        input.ApplyTo(created);
+        foreach (var holiday in holidays ?? [])
+            created.Holidays.Add(holiday.Name, holiday.Rule.ToRule());
         await settings.SaveAsync(created);
         return PayrollSettingsDto.From(created);
     }

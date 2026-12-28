@@ -14,7 +14,7 @@ using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
-using WageTracker.WinForms.Settings;
+using WageTracker.WinForms.Setup;
 using WinFormsApp = System.Windows.Forms.Application;
 
 namespace WageTracker.WinForms.Tests;
@@ -39,28 +39,86 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
-    public void First_time_setup_saves_the_settings_and_opens_the_other_tabs()
+    public void First_time_setup_asks_four_things_and_saves_them()
     {
         using var services = BuildServices();
-        var settings = services.GetRequiredService<SettingsService>();
 
         RunSta(() =>
         {
-            using var form = new SettingsForm(settings, services.GetRequiredService<HolidayService>(), firstTimeSetup: true);
+            using var form = ActivatorUtilities.CreateInstance<SetupForm>(services);
             form.Show();
-            PumpUntil(() => form.Visible);
 
-            Find<Button>(form, b => b.Text == "Save and continue").PerformClick();
-            PumpUntil(() => _messages.Count > 0);
+            var schedule = Page<ScheduleStep>(form);
+            PumpUntil(() => schedule.Visible);
+            Find<RadioButton>(schedule, b => b.Text == "Every two weeks").Checked = true;
+            Find<ComboBox>(schedule).SelectedIndex = 1;
+            Click(schedule, "Next");
 
-            Assert.StartsWith("Information: Payroll is set up.", Assert.Single(_messages));
-            Assert.Equal(["General", "Time-off types", "Holidays"], Find<TabControl>(form).TabPages.Cast<TabPage>().Select(p => p.Text));
-            form.Close();
+            var payday = Page<PaydayStep>(form);
+            PumpUntil(() => payday.Visible);
+            Find<NumericUpDown>(payday).Value = 15;
+            Click(payday, "Back"); // answers are kept
+            PumpUntil(() => schedule.Visible);
+            Click(schedule, "Next");
+            Click(payday, "Next");
+
+            var holidays = Page<HolidaysStep>(form);
+            PumpUntil(() => holidays.Visible);
+            var list = Find<CheckedListBox>(holidays);
+            list.SetItemChecked(0, false); // New Year's Day
+            Assert.False(Wait(services.GetRequiredService<SettingsService>().IsConfiguredAsync));
+            Click(holidays, "Next");
+
+            var people = Page<PeopleStep>(form);
+            PumpUntil(() => people.Visible);
+            Assert.False(HasButton(people, "Start using WageTracker"));
+
+            WithDialog("Settings", dialog =>
+            {
+                Assert.Equal(["General", "Time-off types", "Holidays"], Find<TabControl>(dialog).TabPages.Cast<TabPage>().Select(p => p.Text));
+                PumpUntil(() => Find<NumericUpDown>(dialog).Value == 15);
+                dialog.Close();
+            }, () => Click(people, "More options..."));
+
+            WithDialog("Add employee", dialog =>
+            {
+                var names = Descendants(dialog).OfType<TextBox>().Where(t => t.Parent is TableLayoutPanel).ToList();
+                (names[0].Text, names[1].Text) = ("Ada", "Lovelace");
+                Click(dialog, "OK");
+            }, () => Click(people, "Add a person..."));
+            PumpUntil(() => HasButton(people, "Start using WageTracker"));
+            Assert.Equal("Ada Lovelace", Assert.Single(Find<ListBox>(people).Items.Cast<string>()));
+
+            Click(people, "Start using WageTracker");
+            PumpUntil(() => !form.Visible);
+            Assert.Empty(_messages);
         });
 
-        var saved = Wait(settings.GetAsync);
-        Assert.Equal(PayFrequency.Weekly, saved.Frequency);
+        var saved = Wait(services.GetRequiredService<SettingsService>().GetAsync);
+        Assert.Equal(PayFrequency.BiWeekly, saved.Frequency);
+        Assert.Equal(LastWeek.Start, saved.BiWeeklyAnchor);
+        Assert.Equal(15, saved.PayoutDayOfMonth);
         Assert.Equal(40m, saved.OvertimeThresholdHours);
+        Assert.Equal(["Memorial Day", "Independence Day", "Labor Day", "Thanksgiving", "Christmas Day"], saved.Holidays.Select(h => h.Name));
+    }
+
+    [Fact]
+    public void Closing_setup_early_asks_first_and_saves_nothing()
+    {
+        using var services = BuildServices();
+
+        RunSta(() =>
+        {
+            using var form = ActivatorUtilities.CreateInstance<SetupForm>(services);
+            form.Show();
+            PumpUntil(() => form.Visible);
+            _expected = text => text.StartsWith("Setup isn't finished");
+            form.Close();
+            Assert.Single(_messages);
+            Assert.False(form.Visible);
+        });
+
+        Assert.False(Wait(services.GetRequiredService<SettingsService>().IsConfiguredAsync));
     }
 
     [Fact]

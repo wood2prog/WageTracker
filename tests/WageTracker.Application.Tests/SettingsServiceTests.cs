@@ -115,17 +115,43 @@ public class SettingsServiceTests
     }
 
     [Fact]
-    public async Task First_time_setup_can_save_the_whole_general_page()
+    public async Task First_time_setup_saves_the_chosen_holidays()
     {
         var app = new TestApp();
         app.Settings.Current = null;
+        var chosen = HolidayService.ListCommon(new DateOnly(2026, 12, 28)).Where(h => h.IsUsual).ToList();
 
-        var settings = await app.SettingsService.InitializeAsync(General(new ScheduleInput(PayFrequency.Monthly)) with { CompanyName = "Acme" });
+        await app.SettingsService.InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10,
+            chosen.Select(h => new HolidayInput(h.Name, h.Rule)).ToList());
 
-        Assert.Equal(PayFrequency.Monthly, settings.Frequency);
-        Assert.Equal(37.5m, settings.OvertimeThresholdHours);
-        Assert.Equal("Acme", settings.CompanyName);
-        Assert.Equal(3, settings.TimeOffTypes.Count);
+        Assert.Equal(["New Year's Day", "Memorial Day", "Independence Day", "Labor Day", "Thanksgiving", "Christmas Day"],
+            (await app.HolidayService.ListAsync()).Select(h => h.Name));
+        Assert.Equal(new DateOnly(2027, 1, 1), chosen[0].NextDate);
+        Assert.Equal(new DateOnly(2027, 12, 25), chosen[^1].NextDate);
+        Assert.Equal(1, app.Settings.SaveCount);
+    }
+
+    [Fact]
+    public async Task A_bad_value_in_first_time_setup_saves_nothing()
+    {
+        var app = new TestApp();
+        app.Settings.Current = null;
+        var christmas = new HolidayInput("Christmas", new HolidayRuleDto(HolidayRuleKind.FixedDate, 12, Day: 25));
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            app.SettingsService.InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10, [christmas, christmas]));
+
+        Assert.False(await app.SettingsService.IsConfiguredAsync());
+    }
+
+    [Fact]
+    public void A_schedule_can_be_previewed_before_it_is_saved()
+    {
+        var monthly = SettingsService.PreviewPeriod(new ScheduleInput(PayFrequency.Monthly), 1, new DateOnly(2026, 9, 15));
+        var twoWeeks = SettingsService.PreviewPeriod(new ScheduleInput(PayFrequency.BiWeekly, new DateOnly(2026, 12, 20)), 10, new DateOnly(2026, 12, 28));
+
+        Assert.Equal(new PeriodPreviewDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 10, 3), new DateOnly(2026, 11, 1)), monthly);
+        Assert.Equal(new PeriodPreviewDto(new DateOnly(2026, 12, 20), new DateOnly(2027, 1, 2), new DateOnly(2027, 1, 10)), twoWeeks);
     }
 
     [Fact]

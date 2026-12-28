@@ -19,36 +19,35 @@ internal enum StepState
     Done,
 }
 
-/// <summary>The four steps of a payroll as numbered circles joined by a line. A step that can be opened is a button.</summary>
+/// <summary>Steps in order, such as those of a payroll, as numbered circles joined by a line. A step that can be opened is a button.</summary>
 internal sealed class PathBar : TableLayoutPanel
 {
-    private static readonly string[] Titles = ["Enter hours", "Check and fix", "Approve", "Send to accountant"];
     private readonly StepButton[] _steps;
 
-    public PathBar(Action<PathStep> open)
+    public PathBar(string[] titles, Action<int> open)
     {
         Dock = DockStyle.Top;
         Height = 92;
-        ColumnCount = Titles.Length;
+        ColumnCount = titles.Length;
         RowCount = 1;
         RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _steps = Titles.Select((title, i) => new StepButton(i, title, i == Titles.Length - 1)).ToArray();
+        _steps = titles.Select((title, i) => new StepButton(i, title, i == titles.Length - 1)).ToArray();
         foreach (var step in _steps)
         {
-            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / Titles.Length));
-            step.Click += (_, _) => open((PathStep)step.Number);
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / titles.Length));
+            step.Click += (_, _) => open(step.Number);
             Controls.Add(step);
         }
     }
 
     /// <param name="state">How far each step is.</param>
     /// <param name="canOpen">Whether each step can be opened now.</param>
-    public void Show(Func<PathStep, StepState> state, Func<PathStep, bool> canOpen)
+    public void Show(Func<int, StepState> state, Func<int, bool> canOpen)
     {
         foreach (var step in _steps)
         {
-            step.Enabled = canOpen((PathStep)step.Number);
-            step.Show(state((PathStep)step.Number), reachedNext: !step.IsLast && state((PathStep)step.Number + 1) != StepState.Ahead);
+            step.Enabled = canOpen(step.Number);
+            step.Show(state(step.Number), reachedNext: !step.IsLast && state(step.Number + 1) != StepState.Ahead);
         }
     }
 

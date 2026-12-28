@@ -135,7 +135,7 @@ internal sealed class MainForm : AppForm
 
     private async void OnSettings(object? sender, EventArgs e)
     {
-        using (var form = new SettingsForm(_settings, _holidays, firstTimeSetup: false))
+        using (var form = new SettingsForm(_settings, _holidays))
             form.ShowDialog(this);
         await ReloadCurrentAsync();
     }

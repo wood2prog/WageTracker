@@ -3,8 +3,8 @@
 Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
 2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
 
-**Suggested order:** 25–28 (the rest of the guided path), 31 (wording), 18–20 (security basics), 3 (CI), then the rest. 12–17, 24, 29, and 30
-are done.
+**Suggested order:** 33 and 26–28 (the rest of the guided path), 31 (wording), 18–20 (security basics), 3 (CI), then the rest. 12–17, 24, 25,
+29, 30, 32, and 36 are done.
 
 # Review of 2026-12-28
 
@@ -43,10 +43,10 @@ code or looking at the screens.
 
 ## Security and privacy
 
-- [ ] **18. Backups and reports are unencrypted, in Documents.** They hold names, birth dates, and pay. Where OneDrive syncs
-  Documents, they go to the cloud. *Fix:* encrypt backups with a password the owner can recover from, offer a
-  password-protected PDF, and let the user choose the folder. Keep one copy off the computer, because the default folder is
+- [ ] **18. Backups are unencrypted, in Documents.** They hold names, birth dates, and pay. Where OneDrive syncs
+  Documents, they go to the cloud. *Fix:* encrypt backups with a password the owner can recover from, and let the user choose the folder. Keep one copy off the computer, because the default folder is
   on the same disk when OneDrive is off.
+  *Decided 2026-12-28:* the owner doesn't want the payroll PDF encrypted or password protected. This item is only about backups and where files go.
 - [ ] **19. There is no sign-in, and the database isn't encrypted.** Anyone using the Windows account can see and change all
   pay. *Fix:* add an app password with an automatic lock, and encrypt the database (SQLCipher, or a key protected by Windows).
   A password screen without encryption only hides the data. Until then, recommend a separate Windows account and BitLocker.
@@ -64,10 +64,11 @@ code or looking at the screens.
 - [x] **24. Add the guided path as the home screen.** Enter hours → Check and fix → Approve → Send. It opens on the oldest
   unfinished period and shows the one next action. Mockup, approved by the owner on 2026-12-28: [guided-path.html](mockups/guided-path.html). The current tabs
   move behind People, Past pay periods, and Settings.
-  *Done 2026-12-28:* Built as in the mockup. The Time tab is now a window opened from a person or a week. Answers to checks are saved, and a check comes back if its figures change. Before anything is entered, payroll starts with the last ended period, and the current one is offered instead. The report isn't password protected yet (18), so the Send step doesn't say it is.
-- [ ] **25. First-time setup hides its own save button.** The window opens with only **Close** visible; **Save and continue** is
+  *Done 2026-12-28:* Built as in the mockup. The Time tab is now a window opened from a person or a week. Answers to checks are saved, and a check comes back if its figures change. Before anything is entered, payroll starts with the last ended period, and the current one is offered instead.
+- [x] **25. First-time setup hides its own save button.** The window opens with only **Close** visible; **Save and continue** is
   below the scroll. *Fix:* use a short wizard: how often you pay, payday, holidays, first employee. Move overtime, logo, and
   backups to "More options" with their defaults.
+  *Done 2026-12-28:* Built as `Setup/SetupForm`. The two-week schedule asks which two weeks you are in now instead of for a starting Sunday. More options opens the settings page.
 - [ ] **26. A new user lands on an empty table.** Nothing says to add an employee, and Edit and Add entry do nothing when
   there's no one to act on. *Fix:* show what to do on empty screens, and disable buttons that can't work.
   *2026-12-28:* The home screen now asks a new user to add people. **Still open:** buttons under People that do nothing with no one selected.
@@ -87,8 +88,9 @@ code or looking at the screens.
   paid next time, Overtime premium 50% → Time and a half. Explain each amount with "Show the math". Write dates in messages
   as Dec 20, not 2026-12-20.
   *2026-12-28:* The home screen uses the plain wording and explains each amount. **Still open:** Past pay periods, the settings, the employee dialog, the PDF, and the error messages. "Finalize" and "Approve" are the same thing under two names until then.
-- [ ] **32. The holiday calendar starts empty.** Full-time employees get no holiday pay until each one is built by hand.
+- [x] **32. The holiday calendar starts empty.** Full-time employees get no holiday pay until each one is built by hand.
   *Fix:* offer a checklist of common holidays in setup.
+  *Done 2026-12-28:* Setup offers 13, with the six most common ticked. The day after Thanksgiving isn't offered, because no holiday rule gives it in every year. **Still open:** someone already set up has to add holidays one by one in Settings.
 - [ ] **33. Employee defaults cause mistakes.** Pay starts at $0.00 and saves that way. Hire date starts as today, so last
   week's hours are refused. There is no way to delete an employee added by mistake.
 - [ ] **34. Year-end vacation payout is a surprise.** The period with Dec 31 adds every unused vacation day to gross pay with no

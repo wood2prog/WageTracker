@@ -86,6 +86,17 @@ public sealed record CompanyHolidayDto(Guid Id, string Name, HolidayRuleDto Rule
         new(h.Id, h.Name, HolidayRuleDto.From(h.Rule), new Dictionary<int, DateOnly>(h.ObservedDates));
 }
 
+/// <summary>A holiday to put in the calendar at first-time setup.</summary>
+public sealed record HolidayInput(string Name, HolidayRuleDto Rule);
+
+/// <summary>A holiday many companies give, offered at first-time setup.</summary>
+/// <param name="NextDate">The next date it falls on.</param>
+/// <param name="IsUsual">Whether most companies give it as a paid day off.</param>
+public sealed record CommonHolidayDto(string Name, HolidayRuleDto Rule, DateOnly NextDate, bool IsUsual);
+
+/// <summary>What a pay schedule and payday would mean for one date, shown before they are saved.</summary>
+public sealed record PeriodPreviewDto(DateOnly Start, DateOnly End, DateOnly PayoutDate);
+
 public sealed record ObservedHolidayDto(Guid HolidayId, string Name, DateOnly Date);
 
 /// <param name="ScheduleEffectiveFrom">The Sunday the current schedule took effect, or null if it always applied.</param>

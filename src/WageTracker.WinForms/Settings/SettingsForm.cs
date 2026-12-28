@@ -10,15 +10,10 @@ namespace WageTracker.WinForms.Settings;
 /// The settings page. The General tab is edited and then saved as a whole; changes on the Time-off types and Holidays
 /// tabs are saved as they are made.
 /// </summary>
-/// <remarks>
-/// In first-time setup only the General tab is shown, and saving it creates the settings. The other tabs appear once
-/// that has happened.
-/// </remarks>
 internal sealed class SettingsForm : AppForm
 {
     private readonly SettingsService _settings;
     private readonly HolidayService _holidays;
-    private bool _configured;
     private bool _dirty;
     private bool _loading;
 
@@ -36,7 +31,6 @@ internal sealed class SettingsForm : AppForm
     private readonly TextBox _companyName = new() { Width = 320, MaxLength = PayrollSettings.MaxCompanyNameLength };
     private readonly PictureBox _logo = new() { Size = new Size(200, 80), SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle };
     private readonly NumericUpDown _backupsToKeep = Build.Number(1, PayrollSettings.MaxBackupsToKeep, width: 70);
-    private readonly Button _saveGeneral;
     private byte[]? _logoBytes;
 
     // Time-off types
@@ -46,22 +40,18 @@ internal sealed class SettingsForm : AppForm
     private readonly NumericUpDown _holidayYear = Build.Number(1900, 2999, width: 80);
     private readonly DataGridView _holidayGrid;
 
-    public SettingsForm(SettingsService settings, HolidayService holidays, bool firstTimeSetup)
+    public SettingsForm(SettingsService settings, HolidayService holidays)
     {
         _settings = settings;
         _holidays = holidays;
-        _configured = !firstTimeSetup;
 
-        Text = firstTimeSetup ? "Welcome to WageTracker — set up payroll" : "Settings";
+        Text = "Settings";
         Size = new Size(760, 640);
         MinimumSize = new Size(640, 520);
         MinimizeBox = false;
-        ShowInTaskbar = firstTimeSetup;
-        if (firstTimeSetup)
-            StartPosition = FormStartPosition.CenterScreen;
+        ShowInTaskbar = false;
 
-        _saveGeneral = Build.Button(firstTimeSetup ? "Save and continue" : "Save", OnSaveGeneral);
-        _tabs.TabPages.Add(GeneralPage(firstTimeSetup));
+        _tabs.TabPages.AddRange([GeneralPage(), _typesPage, _holidaysPage]);
 
         _types = Build.Grid()
             .Column("Name", nameof(TypeRow.Name), 160)
@@ -101,9 +91,6 @@ internal sealed class SettingsForm : AppForm
             Build.Button("Clear observed date", OnClearObserved),
             Build.Button("Remove", OnRemoveHoliday)));
 
-        if (_configured)
-            ShowAllTabs();
-
         var close = Build.Button("Close", (_, _) => Close());
         var bottom = Build.Bar(close);
         bottom.Dock = DockStyle.Bottom;
@@ -119,15 +106,8 @@ internal sealed class SettingsForm : AppForm
         base.OnLoad(e);
         await Ui.RunAsync(this, async () =>
         {
-            if (_configured)
-            {
-                ShowGeneral(await _settings.GetAsync());
-                await ReloadHolidaysAsync();
-            }
-            else
-            {
-                ShowDefaults();
-            }
+            ShowGeneral(await _settings.GetAsync());
+            await ReloadHolidaysAsync();
         });
     }
 
@@ -138,20 +118,18 @@ internal sealed class SettingsForm : AppForm
         if (!_dirty || e.Cancel)
             return;
 
-        var answer = Ui.AskYesNoCancel(this, _configured
-            ? "Save your changes to the general settings?"
-            : "Payroll isn't set up yet, so WageTracker will close. Save the setup first?");
+        var answer = Ui.AskYesNoCancel(this, "Save your changes to the general settings?");
         if (answer == DialogResult.No)
             return;
 
         e.Cancel = true;
-        if (answer == DialogResult.Yes && await SaveGeneralAsync(closing: true))
+        if (answer == DialogResult.Yes && await SaveGeneralAsync())
             Close();
     }
 
     // ---------------------------------------------------------------- General
 
-    private TabPage GeneralPage(bool firstTimeSetup)
+    private TabPage GeneralPage()
     {
         var fields = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Top, Padding = new Padding(4) };
         fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -168,14 +146,6 @@ internal sealed class SettingsForm : AppForm
         {
             fields.Controls.Add(new Label { AutoSize = true });
             fields.Controls.Add(note);
-        }
-
-        if (firstTimeSetup)
-        {
-            var welcome = Note("Choose how often employees are paid and when. You can change any of this later from File > Settings.");
-            welcome.ForeColor = SystemColors.ControlText;
-            fields.Controls.Add(welcome);
-            fields.SetColumnSpan(welcome, 2);
         }
 
         _frequency.SetChoices([
@@ -202,7 +172,7 @@ internal sealed class SettingsForm : AppForm
         Explain(Note("The database is backed up to Documents\\WageTracker Backups when WageTracker closes and before a pay " +
             "period is finalized. Some weekly and monthly backups are kept longer."));
         fields.Controls.Add(new Label { AutoSize = true });
-        fields.Controls.Add(_saveGeneral);
+        fields.Controls.Add(Build.Button("Save", OnSaveGeneral));
 
         foreach (var control in new Control[] { _frequency, _anchor, _payoutDay, _overtimeThreshold, _timeOffCounts, _companyName, _backupsToKeep })
             WatchForChanges(control);
@@ -223,23 +193,6 @@ internal sealed class SettingsForm : AppForm
             case CheckBox c: c.CheckedChanged += changed; break;
             default: control.TextChanged += changed; break;
         }
-    }
-
-    private void ShowDefaults()
-    {
-        _loading = true;
-        _frequency.Select(PayFrequency.Weekly);
-        _anchor.SetDate(WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Start);
-        _anchor.Enabled = false;
-        _payoutDay.Value = 1;
-        _overtimeThreshold.Text = Formats.Hours(PayrollSettings.DefaultOvertimeThresholdHours);
-        _timeOffCounts.Checked = true;
-        _backupsToKeep.Value = PayrollSettings.DefaultBackupsToKeep;
-        _scheduleNote.Text = "";
-        SetLogo(null);
-        _loading = false;
-        // Saving the defaults as they are is a valid setup, so offer to save them on close.
-        _dirty = true;
     }
 
     private void ShowGeneral(PayrollSettingsDto s)
@@ -275,28 +228,10 @@ internal sealed class SettingsForm : AppForm
             (int)_backupsToKeep.Value);
     }
 
-    private async void OnSaveGeneral(object? sender, EventArgs e) => await SaveGeneralAsync(closing: false);
+    private async void OnSaveGeneral(object? sender, EventArgs e) => await SaveGeneralAsync();
 
-    /// <param name="closing">True when saving on the way out, so there is no point showing the other tabs.</param>
-    private async Task<bool> SaveGeneralAsync(bool closing)
-    {
-        var firstSave = !_configured;
-        var saved = await Ui.RunAsync(this, async () =>
-        {
-            var input = ReadGeneral();
-            ShowGeneral(_configured ? await _settings.SaveGeneralAsync(input) : await _settings.InitializeAsync(input));
-            _configured = true;
-        });
-        if (saved && firstSave && !closing)
-        {
-            _saveGeneral.Text = "Save";
-            ShowAllTabs();
-            await Ui.RunAsync(this, ReloadHolidaysAsync);
-            Ui.ShowInfo(this, "Payroll is set up. You can add time-off types and company holidays on the other tabs now, " +
-                "or close this window to start using WageTracker.");
-        }
-        return saved;
-    }
+    private Task<bool> SaveGeneralAsync() =>
+        Ui.RunAsync(this, async () => ShowGeneral(await _settings.SaveGeneralAsync(ReadGeneral())));
 
     private void OnChooseLogo(object? sender, EventArgs e)
     {
@@ -337,12 +272,6 @@ internal sealed class SettingsForm : AppForm
         {
             // Not an image GDI+ can read; saving reports whether it is acceptable.
         }
-    }
-
-    private void ShowAllTabs()
-    {
-        if (!_tabs.TabPages.Contains(_typesPage))
-            _tabs.TabPages.AddRange([_typesPage, _holidaysPage]);
     }
 
     // ---------------------------------------------------------------- Time-off types

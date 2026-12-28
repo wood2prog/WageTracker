@@ -1,11 +1,16 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
+using WageTracker.Domain.TimeOff;
 
 namespace WageTracker.Application.Settings;
 
 /// <summary>The company holiday calendar on the settings page. Every change returns the updated list.</summary>
 public sealed class HolidayService(IPayrollSettingsRepository settings)
 {
+    /// <summary>The holidays offered at first-time setup, in calendar order, each with its next date from <paramref name="today"/>.</summary>
+    public static IReadOnlyList<CommonHolidayDto> ListCommon(DateOnly today) =>
+        CommonHoliday.All.Select(h => new CommonHolidayDto(h.Name, HolidayRuleDto.From(h.Rule), h.NextFrom(today), h.IsUsual)).ToList();
+
     public async Task<IReadOnlyList<CompanyHolidayDto>> ListAsync() =>
         (await settings.RequireAsync()).Holidays.Holidays.Select(CompanyHolidayDto.From).ToList();
 
@@ -40,6 +45,6 @@ public sealed class HolidayService(IPayrollSettingsRepository settings)
     public Task<IReadOnlyList<CompanyHolidayDto>> RemoveAsync(Guid id) =>
         ChangeAsync(c => c.Remove(id));
 
-    private async Task<IReadOnlyList<CompanyHolidayDto>> ChangeAsync(Action<Domain.TimeOff.HolidayCalendar> change) =>
+    private async Task<IReadOnlyList<CompanyHolidayDto>> ChangeAsync(Action<HolidayCalendar> change) =>
         (await settings.ChangeAsync(s => change(s.Holidays))).Holidays.Holidays.Select(CompanyHolidayDto.From).ToList();
 }
