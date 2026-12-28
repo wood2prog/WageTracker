@@ -80,4 +80,10 @@ public interface IPayrollRunRepository
     Task<PayrollRun?> GetLatestLockedAsync();
 
     Task AddAsync(PayrollRun run);
+
+    /// <summary>Removes the run, so its period is open again, and keeps the record of it.</summary>
+    Task ReopenAsync(PayrollRun run, PayrollReopening reopening);
+
+    /// <summary>The times the period starting <paramref name="periodStart"/> was reopened, oldest first.</summary>
+    Task<IReadOnlyList<PayrollReopening>> ListReopeningsAsync(DateOnly periodStart);
 }

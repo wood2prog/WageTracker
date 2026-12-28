@@ -21,10 +21,12 @@ internal sealed class EmployeeForm : DialogForm
     private readonly NumericUpDown _overtimePercentage = Build.Number(0, 1000, places: 2);
     private readonly NumericUpDown _vacationDays = Build.Number(0, 366);
     private readonly ComboBox _timeRecording = Build.DropDown(220);
+    private readonly ComboBox _payStarts = Build.DropDown(260);
 
     /// <param name="existing">The employee to edit, or null to add one.</param>
+    /// <param name="payStarts">When a pay change can start. Needed only to edit.</param>
     /// <param name="save">Saves the input through the employee service.</param>
-    public EmployeeForm(EmployeeDto? existing, Func<EmployeeInput, Task> save)
+    public EmployeeForm(EmployeeDto? existing, PayStartsDto? payStarts, Func<EmployeeInput, Task> save)
         : base(existing is null ? "Add employee" : $"Edit {existing.FullName}")
     {
         _save = save;
@@ -50,6 +52,18 @@ internal sealed class EmployeeForm : DialogForm
         Field("", _overtimeEligible);
         Field("Overtime premium (%)", _overtimePercentage);
         Note("The premium on top of the regular rate. 50 means overtime pays 1.5 times the rate.");
+        if (payStarts is not null)
+        {
+            _payStarts.SetChoices(payStarts.Starts.Select(s => new Choice<DateOnly>(
+                s == payStarts.Default ? $"{Formats.ShortDate(s)} (this pay period)"
+                : s > payStarts.Default ? $"{Formats.ShortDate(s)} (next pay period)"
+                : s == existing?.HireDate ? $"{Formats.ShortDate(s)} (since hired)"
+                : Formats.ShortDate(s), s)));
+            _payStarts.Select(payStarts.Default);
+            Field("Pay changes start", _payStarts);
+            Note("If you change the employment, pay, or overtime above, the change applies from this day on. " +
+                "Hours worked before it keep the old pay.");
+        }
         Field("Vacation days per year", _vacationDays);
         Field("Enter hours", _timeRecording);
         Note("Daily: record each shift's start and end. Weekly: enter the total hours worked each week, such as from a timesheet.");
@@ -98,7 +112,8 @@ internal sealed class EmployeeForm : DialogForm
         _overtimeEligible.Checked,
         _overtimePercentage.Value,
         (int)_vacationDays.Value,
-        _timeRecording.SelectedValue<TimeRecording>()));
+        _timeRecording.SelectedValue<TimeRecording>(),
+        _payStarts.Items.Count > 0 ? _payStarts.SelectedValue<DateOnly>() : null));
 
     /// <summary>Hourly employees always earn overtime; salaried employees only when marked eligible.</summary>
     private void ShowCompensationType()

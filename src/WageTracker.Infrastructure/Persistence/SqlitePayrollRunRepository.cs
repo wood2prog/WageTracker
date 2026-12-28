@@ -59,6 +59,31 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         tx.Commit();
     }
 
+    public async Task ReopenAsync(PayrollRun run, PayrollReopening reopening)
+    {
+        await using var connection = await db.OpenAsync();
+        using var tx = connection.BeginTransaction();
+        connection.Execute(tx, """
+            INSERT INTO payroll_reopenings (id, period_start, period_end, finalized_at, reopened_at, reason, gross_pay)
+            VALUES ($id, $start, $end, $finalizedAt, $reopenedAt, $reason, $gross)
+            """,
+            ("$id", reopening.Id), ("$start", reopening.PeriodStart), ("$end", reopening.PeriodEnd),
+            ("$finalizedAt", reopening.FinalizedAt), ("$reopenedAt", reopening.ReopenedAt), ("$reason", reopening.Reason),
+            ("$gross", reopening.GrossPay));
+        connection.Execute(tx, "DELETE FROM payroll_runs WHERE id = $id", ("$id", run.Id)); // its statements cascade
+        tx.Commit();
+    }
+
+    public async Task<IReadOnlyList<PayrollReopening>> ListReopeningsAsync(DateOnly periodStart)
+    {
+        await using var connection = await db.OpenAsync();
+        return await connection.QueryAsync(
+            "SELECT * FROM payroll_reopenings WHERE period_start = $start ORDER BY reopened_at",
+            r => new PayrollReopening(r.Guid("id"), r.Date("period_start"), r.Date("period_end"), r.DateTimeOrNull("finalized_at"),
+                r.DateTime("reopened_at"), r.Text("reason"), r.Decimal("gross_pay")),
+            ("$start", periodStart));
+    }
+
     private async Task<List<PayrollRun>> LoadAsync(string whereAndOrder, params (string, object?)[] parameters)
     {
         await using var connection = await db.OpenAsync();

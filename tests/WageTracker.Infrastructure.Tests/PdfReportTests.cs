@@ -64,6 +64,40 @@ public sealed class PdfReportTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    /// <summary>Starts like a PNG but holds no image.</summary>
+    private static readonly byte[] DamagedPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x00];
+
+    [Fact]
+    public void Damaged_images_are_told_apart_from_readable_ones()
+    {
+        Assert.True(new ImageValidator().IsReadable(TempDatabase.Png));
+        Assert.False(new ImageValidator().IsReadable(DamagedPng));
+        Assert.False(new ImageValidator().IsReadable([]));
+    }
+
+    [Fact]
+    public async Task A_damaged_logo_stored_with_a_finalized_period_does_not_stop_its_report()
+    {
+        var run = new PayrollRunDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 9, 12), 1, new DateOnly(2026, 10, 10),
+            true, new DateTime(2026, 9, 14, 9, 0, 0), [Statement("Ada Lovelace", 1)]);
+
+        Assert.True(File.Exists(await new PdfPayrollReportWriter(_db.Options).WriteAsync(new PayrollReport(run, null, DamagedPng))));
+    }
+
+    [Fact]
+    public async Task A_correction_does_not_overwrite_the_first_report()
+    {
+        var run = new PayrollRunDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 9, 12), 1, new DateOnly(2026, 10, 10),
+            true, new DateTime(2026, 9, 14, 9, 0, 0), [Statement("Ada Lovelace", 1)]);
+        var writer = new PdfPayrollReportWriter(_db.Options);
+
+        await writer.WriteAsync(new PayrollReport(run, null, null));
+        await writer.WriteAsync(new PayrollReport(run, null, null, CorrectionNumber: 1));
+
+        Assert.Equal(["Payroll 2026-09-06 to 2026-09-12 correction 1.pdf", "Payroll 2026-09-06 to 2026-09-12.pdf"],
+            Directory.GetFiles(_db.Options.ReportsFolder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task Handles_many_employees_across_pages()
     {

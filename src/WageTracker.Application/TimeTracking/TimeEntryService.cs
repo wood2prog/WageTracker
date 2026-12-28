@@ -52,7 +52,7 @@ public sealed class TimeEntryService(
     {
         var week = new WorkWeek(weekStart);
         var employee = await employees.RequireAsync(employeeId);
-        await runs.EnsureCanChangeAsync(week.StartsAt, week.EndsAt);
+        await runs.EnsureCanBePaidAsync(week.StartsAt, week.EndsAt);
 
         var entriesInWeek = await entries.ListForEmployeeAsync(employeeId, week.StartsAt, week.EndsAt);
         var total = WeeklyHours.Record(employee, week, hours, entriesInWeek, clock.Today);
@@ -71,7 +71,7 @@ public sealed class TimeEntryService(
     public async Task<TimeEntryDto> RecordAsync(Guid employeeId, DateTime start, DateTime end)
     {
         var employee = await employees.RequireAsync(employeeId);
-        await runs.EnsureCanChangeAsync(start, end);
+        await runs.EnsureCanBePaidAsync(start, end);
 
         var neighbors = await entries.ListForEmployeeAsync(employeeId, start, end);
         var entry = TimeEntry.Record(employee, start, end, neighbors, await WeeklyTotalsAroundAsync(employeeId, start, end), clock.Now);
@@ -85,7 +85,7 @@ public sealed class TimeEntryService(
         var entry = await RequireAsync(id);
         var employee = await employees.RequireAsync(entry.EmployeeId);
         await runs.EnsureCanChangeAsync(entry.Start, entry.End);
-        await runs.EnsureCanChangeAsync(start, end);
+        await runs.EnsureCanBePaidAsync(start, end);
 
         var neighbors = await entries.ListForEmployeeAsync(entry.EmployeeId, start, end);
         entry.Reschedule(employee, start, end, neighbors, await WeeklyTotalsAroundAsync(entry.EmployeeId, start, end), clock.Now);

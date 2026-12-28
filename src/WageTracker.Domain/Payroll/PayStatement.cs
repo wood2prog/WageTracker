@@ -94,6 +94,7 @@ public sealed class PayStatement(
     /// <summary>
     /// Calculates the statement. Overtime is figured week by week, and a time entry that crosses a
     /// week boundary is split between the two weeks. A week's worked hours are its time entries plus its weekly total.
+    /// The whole period is paid on the pay terms that apply on its first day.
     /// </summary>
     /// <param name="timeOff">
     /// The employee's time off from January 1 of the period's first year through the end of the period,
@@ -113,6 +114,7 @@ public sealed class PayStatement(
         PayStatement? previous,
         IEnumerable<WeeklyHours>? weeklyTotals = null)
     {
+        employee = employee.AsOf(period.Start);
         var entries = timeEntries.ToList();
         var daysOff = timeOff.ToList();
         var totals = weeklyTotals?.ToList() ?? [];

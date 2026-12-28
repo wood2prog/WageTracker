@@ -20,7 +20,7 @@ internal sealed class EmployeesView : UserControl, IView
         _grid = Build.Grid()
             .Column("Name", nameof(EmployeeRow.Name), 160)
             .Column("Status", nameof(EmployeeRow.Status), 80)
-            .Column("Pay", nameof(EmployeeRow.Pay), 130, right: true)
+            .Column("Pay", nameof(EmployeeRow.Pay), 170, right: true)
             .Column("Overtime", nameof(EmployeeRow.Overtime), 90)
             .Column("Hours entered", nameof(EmployeeRow.HoursEntered), 90)
             .Column("Hired", nameof(EmployeeRow.Hired), 100)
@@ -58,7 +58,7 @@ internal sealed class EmployeesView : UserControl, IView
     private async void OnAdd(object? sender, EventArgs e)
     {
         Guid? added = null;
-        using var form = new EmployeeForm(null, async input => added = (await _employees.CreateAsync(input)).Id);
+        using var form = new EmployeeForm(null, null, async input => added = (await _employees.CreateAsync(input)).Id);
         if (form.ShowDialog(this) == DialogResult.OK)
             await Ui.RunAsync(this, () => ReloadAsync(added));
     }
@@ -67,7 +67,10 @@ internal sealed class EmployeesView : UserControl, IView
     {
         if (_grid.Selected<EmployeeRow>() is not { } row)
             return;
-        using var form = new EmployeeForm(row.Employee, input => _employees.UpdateAsync(row.Employee.Id, input));
+        PayStartsDto? payStarts = null;
+        if (!await Ui.RunAsync(this, async () => payStarts = await _employees.ListPayStartsAsync(row.Employee.Id)))
+            return;
+        using var form = new EmployeeForm(row.Employee, payStarts, input => _employees.UpdateAsync(row.Employee.Id, input));
         if (form.ShowDialog(this) == DialogResult.OK)
             await Ui.RunAsync(this, ReloadAsync);
     }
@@ -94,9 +97,10 @@ internal sealed class EmployeesView : UserControl, IView
             e,
             $"{e.LastName}, {e.FirstName}",
             e.EmploymentType == EmploymentType.FullTime ? "Full-time" : "Part-time",
-            e.CompensationType == CompensationType.Hourly
+            (e.CompensationType == CompensationType.Hourly
                 ? $"{Formats.Money(e.CompensationAmount)} / hour"
-                : $"{Formats.Money(e.CompensationAmount)} / year",
+                : $"{Formats.Money(e.CompensationAmount)} / year")
+                + (e.PayStartsOn is { } from && from > DateOnly.FromDateTime(DateTime.Today) ? $" from {from:MMM d}" : ""),
             e.OvertimeEligible ? $"+{e.OvertimePercentage:0.##}%" : "Not eligible",
             e.TimeRecording == TimeRecording.Weekly ? "Weekly" : "Daily",
             Formats.ShortDate(e.HireDate),

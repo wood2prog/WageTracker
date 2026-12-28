@@ -197,5 +197,30 @@ internal static class Schema
         SET company_name = (SELECT company_name FROM settings WHERE id = 1),
             company_logo = (SELECT company_logo FROM settings WHERE id = 1);
         """,
+
+        // The employees table holds the newest pay terms; this holds the ones they replaced. Existing employees have none.
+        // Reopening a pay period deletes its run, so what was finalized is noted here.
+        """
+        CREATE TABLE employee_past_pay_terms (
+            employee_id         TEXT NOT NULL REFERENCES employees (id) ON DELETE CASCADE,
+            through_date        TEXT NOT NULL,
+            employment_type     TEXT NOT NULL,
+            compensation_type   TEXT NOT NULL,
+            compensation_amount TEXT NOT NULL,
+            overtime_eligible   INTEGER NOT NULL,
+            overtime_percentage TEXT NOT NULL,
+            PRIMARY KEY (employee_id, through_date)
+        );
+
+        CREATE TABLE payroll_reopenings (
+            id           TEXT PRIMARY KEY,
+            period_start TEXT NOT NULL,
+            period_end   TEXT NOT NULL,
+            finalized_at TEXT NULL,
+            reopened_at  TEXT NOT NULL,
+            reason       TEXT NOT NULL,
+            gross_pay    TEXT NOT NULL
+        );
+        """,
     ];
 }

@@ -1,5 +1,7 @@
 using WageTracker.Application.Abstractions;
+using System.Globalization;
 using WageTracker.Application.Common;
+using WageTracker.Application.Settings;
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
@@ -14,8 +16,12 @@ public sealed class PayrollService(
     IPayrollSettingsRepository settings,
     IPayrollRunRepository runs,
     IPayrollReportWriter reportWriter,
+    BackupService backup,
     IClock clock)
 {
+    /// <summary>A week with more hours than this is pointed out before finalizing.</summary>
+    private const decimal UnusualWeekHours = 60m;
+
     /// <summary>
     /// The payroll for the period containing <paramref name="date"/>: the stored statements if the
     /// period is locked, otherwise a preview calculated from the current data.
@@ -23,9 +29,9 @@ public sealed class PayrollService(
     public async Task<PayrollRunDto> GetRunAsync(DateOnly date) => (await GetReportAsync(date)).Run;
 
     /// <summary>
-    /// Calculates every employee's statement for the period containing <paramref name="date"/>, locks the
-    /// period, and writes the report for the payroll accountant. The period must have ended, and periods
-    /// are finalized in order.
+    /// Calculates every employee's statement for the period containing <paramref name="date"/>, writes the report
+    /// for the payroll accountant, and locks the period. The period must have ended, and periods are finalized in
+    /// order, starting with the first one that has hours. If the report can't be written, the period stays open.
     /// </summary>
     public async Task<FinalizeResult> FinalizeAsync(DateOnly date)
     {
@@ -36,24 +42,101 @@ public sealed class PayrollService(
         var period = current.PeriodContaining(date);
         if (clock.Today <= period.End)
             throw new DomainException($"Pay period {period} has not ended yet.");
-        if (await runs.GetLatestLockedAsync() is { } latest && latest.Period.End.AddDays(1) != period.Start)
+        var next = await runs.LockedThroughAsync() is { } lockedThrough
+            ? lockedThrough.AddDays(1)
+            : await FirstDayWithHoursBeforeAsync(period) is { } firstDay ? current.PeriodContaining(firstDay).Start : period.Start;
+        if (next != period.Start)
             throw new DomainException(
-                $"Pay periods are finalized in order. Finalize the period starting {latest.Period.End.AddDays(1):yyyy-MM-dd} first.");
+                $"Pay periods are finalized in order. Finalize the period starting {next:MMM d, yyyy} first.");
 
         var run = new PayrollRun(period, current.PayoutDateFor(period));
         run.Lock(await CalculateAllAsync(period, current), clock.Now, current.CompanyName, current.CompanyLogo);
-        await runs.AddAsync(run);
+        await backup.BackupAsync();
 
-        var report = Report(run);
-        return new FinalizeResult(report.Run, await reportWriter.WriteAsync(report));
+        var report = await ReportAsync(run);
+        var location = await reportWriter.WriteAsync(report);
+        await runs.AddAsync(run);
+        return new FinalizeResult(report.Run, location);
     }
+
+    /// <summary>
+    /// Things worth a second look before finalizing the period containing <paramref name="date"/>, such as missing hours.
+    /// None of them stops it from being finalized.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CheckAsync(DateOnly date)
+    {
+        var run = await GetRunAsync(date);
+        var staff = (await employees.ListAsync()).ToDictionary(e => e.Id);
+        var warnings = new List<string>();
+
+        if (await runs.LockedThroughAsync() is null)
+            warnings.Add("This is the first pay period you are finalizing. Hours can't be entered or paid for any earlier one afterward.");
+        if (run.Statements.Count == 0)
+            warnings.Add("Nobody was employed during this pay period.");
+
+        foreach (var s in run.Statements)
+        {
+            if (s.HourlyRate == 0)
+                warnings.Add($"{s.EmployeeName}'s pay is {Money(0)}.");
+            foreach (var week in s.Weeks)
+            {
+                var weekOf = $"the week of {week.Start.ToString("MMM d", CultureInfo.CurrentCulture)}";
+                if (s.CompensationType == CompensationType.Hourly && week.WorkedHours == 0
+                    && staff[s.EmployeeId].WeekdaysEmployed(week.Start, week.End) > 0)
+                    warnings.Add($"{s.EmployeeName} has no hours worked in {weekOf}"
+                        + (week.TimeOffHours > 0 ? $", only {week.TimeOffHours:0.##} hours of time off." : "."));
+                if (week.WorkedHours > UnusualWeekHours)
+                    warnings.Add($"{s.EmployeeName} worked {week.WorkedHours:0.##} hours in {weekOf}.");
+            }
+            if (s.VacationDaysPaidOut > 0)
+                warnings.Add($"{s.EmployeeName} will be paid {Money(s.VacationPayout)} for {s.VacationDaysPaidOut} unused vacation "
+                    + $"{(s.VacationDaysPaidOut == 1 ? "day" : "days")}.");
+        }
+        return warnings;
+    }
+
+    /// <summary>
+    /// Opens the latest finalized period again so it can be corrected and finalized once more. What it was finalized
+    /// with is noted along with <paramref name="reason"/>.
+    /// </summary>
+    public async Task<PayrollRunDto> ReopenAsync(DateOnly date, string reason)
+    {
+        var current = await settings.RequireAsync();
+        var run = await LockedRunContainingAsync(date)
+            ?? throw new DomainException($"The pay period containing {date:yyyy-MM-dd} has not been finalized yet.");
+        if (await runs.LockedThroughAsync() is { } lockedThrough && lockedThrough != run.Period.End)
+            throw new DomainException("Only the latest finalized pay period can be reopened, because later ones build on it.");
+        if (current.ScheduleEffectiveFrom > run.Period.Start)
+            throw new DomainException("The pay schedule was changed after this pay period was finalized, so it can't be reopened.");
+
+        var reopening = run.Reopen(reason, clock.Now);
+        await backup.BackupAsync();
+        await runs.ReopenAsync(run, reopening);
+        return await GetRunAsync(date);
+    }
+
+    /// <summary>The first day anyone has hours before <paramref name="period"/>, or null if there are none.</summary>
+    private async Task<DateOnly?> FirstDayWithHoursBeforeAsync(PayPeriod period)
+    {
+        var days = new List<DateOnly>();
+        foreach (var employee in await employees.ListAsync())
+        {
+            days.AddRange((await timeEntries.ListForEmployeeAsync(employee.Id, DateTime.MinValue, period.StartsAt))
+                .Select(e => DateOnly.FromDateTime(e.Start)));
+            days.AddRange((await weeklyTotals.ListForEmployeeAsync(employee.Id, DateOnly.MinValue, period.Start.AddDays(-1)))
+                .Select(w => w.Week.Start));
+        }
+        return days.Count == 0 ? null : days.Min();
+    }
+
+    private static string Money(decimal amount) => amount.ToString("C2", CultureInfo.CurrentCulture);
 
     /// <summary>Writes the report again for a locked period, for example if the first copy was lost.</summary>
     public async Task<string> ExportReportAsync(DateOnly date)
     {
         var run = await LockedRunContainingAsync(date)
             ?? throw new DomainException($"The pay period containing {date:yyyy-MM-dd} has not been finalized yet.");
-        return await reportWriter.WriteAsync(Report(run));
+        return await reportWriter.WriteAsync(await ReportAsync(run));
     }
 
     /// <summary>
@@ -64,7 +147,7 @@ public sealed class PayrollService(
     {
         var current = await settings.RequireAsync();
         if (await LockedRunContainingAsync(date) is { } locked)
-            return Report(locked);
+            return await ReportAsync(locked);
 
         var period = current.PeriodContaining(date);
         var preview = new PayrollRunDto(period.Start, period.End, period.WeekCount, current.PayoutDateFor(period),
@@ -72,7 +155,8 @@ public sealed class PayrollService(
         return new PayrollReport(preview, current.CompanyName, current.CompanyLogo);
     }
 
-    private static PayrollReport Report(PayrollRun run) => new(ToDto(run), run.CompanyName, run.CompanyLogo);
+    private async Task<PayrollReport> ReportAsync(PayrollRun run) =>
+        new(ToDto(run), run.CompanyName, run.CompanyLogo, (await runs.ListReopeningsAsync(run.Period.Start)).Count);
 
     private async Task<PayrollRun?> LockedRunContainingAsync(DateOnly date) =>
         (await runs.ListLockedOverlappingAsync(date, date)).SingleOrDefault();

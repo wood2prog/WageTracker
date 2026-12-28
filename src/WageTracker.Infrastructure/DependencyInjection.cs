@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddSingleton<IPayrollRunRepository, SqlitePayrollRunRepository>();
         services.AddSingleton<IPayrollReportWriter, PdfPayrollReportWriter>();
         services.AddSingleton<IHoursReportWriter, PdfHoursReportWriter>();
+        services.AddSingleton<IImageValidator, ImageValidator>();
         services.AddSingleton<IDatabaseBackup, SqliteDatabaseBackup>();
         services.AddSingleton<IErrorLog, FileErrorLog>();
         return services;

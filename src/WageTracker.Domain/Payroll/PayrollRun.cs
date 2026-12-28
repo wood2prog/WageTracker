@@ -2,6 +2,16 @@ using WageTracker.Domain.Common;
 
 namespace WageTracker.Domain.Payroll;
 
+/// <summary>
+/// The record kept when a finalized period is opened again to correct it, because the run itself is removed.
+/// </summary>
+/// <param name="GrossPay">The total the period was finalized with.</param>
+public sealed record PayrollReopening(
+    Guid Id, DateOnly PeriodStart, DateOnly PeriodEnd, DateTime? FinalizedAt, DateTime ReopenedAt, string Reason, decimal GrossPay)
+{
+    public const int MaxReasonLength = 500;
+}
+
 public enum PayrollRunStatus
 {
     Open,
@@ -85,6 +95,20 @@ public sealed class PayrollRun
         LockedAt = lockedAt;
         CompanyName = companyName;
         CompanyLogo = companyLogo;
+    }
+
+    /// <summary>Checks that the run can be opened again, and returns the record of it to keep.</summary>
+    public PayrollReopening Reopen(string reason, DateTime reopenedAt)
+    {
+        if (!IsLocked)
+            throw new DomainException($"Pay period {Period} is not finalized.");
+        var trimmed = reason.Trim();
+        if (trimmed.Length == 0)
+            throw new DomainException("Enter the reason for reopening the pay period.");
+        if (trimmed.Length > PayrollReopening.MaxReasonLength)
+            throw new DomainException($"The reason can be at most {PayrollReopening.MaxReasonLength} characters.");
+        return new PayrollReopening(
+            Guid.NewGuid(), Period.Start, Period.End, LockedAt, reopenedAt, trimmed, _statements.Sum(s => s.GrossPay));
     }
 
     /// <summary>Throws if <paramref name="date"/> is inside this period and the period is locked.</summary>

@@ -256,7 +256,8 @@ internal sealed class TimeView : UserControl, IView
     {
         if (Employee is not { } employee)
             return;
-        if (employee.EmploymentType != EmploymentType.FullTime)
+        // Someone who changed to part-time can still have days off from before the change; the service checks the date.
+        if (employee.EmploymentType != EmploymentType.FullTime && !(employee.PayStartsOn > _week.Start))
         {
             Ui.ShowWarning(this, $"{employee.FullName} is part-time and does not get paid time off.");
             return;

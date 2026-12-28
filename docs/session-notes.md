@@ -1,0 +1,17 @@
+# Session notes
+
+## 2026-12-28: Fixed wrong pay and lost data (items 12–17)
+
+- What changed for each item is noted under it in `docs/Improvements.md`.
+- Chose to refuse a last day in a finalized period, with reopening as the way around it, rather than paying a leaver in a
+  later period. That keeps one rule: final pay belongs to the period with the last day.
+- Chose one rate per pay period, so a pay change starts with a period. A statement stores a single rate.
+- Migration 7 adds `employee_past_pay_terms` and `payroll_reopenings`.
+- The owner approved the guided path mockup and kept the monthly payday.
+
+## 2026-12-28: Bug, security, and ease-of-use review
+
+- Added items 12–37 to `docs/Improvements.md`. Items 12–17 were reproduced against a temporary database.
+- Added a clickable mockup of the guided path, `docs/mockups/guided-path.html`.
+- No NuGet packages had known vulnerabilities, and SQL values are passed as parameters.
+- No app code was changed.

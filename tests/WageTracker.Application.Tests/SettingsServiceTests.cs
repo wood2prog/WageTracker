@@ -82,7 +82,7 @@ public class SettingsServiceTests
 
         await app.BackupService.BackupAsync();
 
-        Assert.Equal(PayrollSettings.DefaultBackupsToKeep, app.Backup.Calls.Single().BackupsToKeep);
+        Assert.Equal(PayrollSettings.DefaultBackupsToKeep, app.Backup.Calls.Single().DaysToKeep);
     }
 
     [Fact]

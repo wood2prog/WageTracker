@@ -5,6 +5,8 @@ namespace WageTracker.Domain.Employees;
 
 public sealed class Employee
 {
+    private readonly List<PastPayTerms> _pastPayTerms;
+
     public Employee(
         string firstName,
         string lastName,
@@ -29,15 +31,15 @@ public sealed class Employee
         EmploymentType employmentType,
         Compensation compensation,
         decimal overtimePercentage,
-        int vacationDaysPermitted)
+        int vacationDaysPermitted,
+        IEnumerable<PastPayTerms>? pastPayTerms = null)
     {
         Id = id;
         Rename(firstName, lastName);
         BirthDate = birthDate;
         ChangeEmploymentDates(hireDate, endDate);
-        EmploymentType = employmentType;
-        Compensation = compensation;
-        SetOvertimePercentage(overtimePercentage);
+        PayTerms = new PayTerms(employmentType, compensation, overtimePercentage);
+        _pastPayTerms = pastPayTerms?.OrderBy(p => p.Through).ToList() ?? [];
         SetVacationDaysPermitted(vacationDaysPermitted);
     }
 
@@ -57,15 +59,18 @@ public sealed class Employee
     /// <summary>The last day of employment (inclusive), or null while still employed.</summary>
     public DateOnly? EndDate { get; private set; }
 
-    public EmploymentType EmploymentType { get; private set; }
+    /// <summary>The newest pay terms. They may start on a later day; see <see cref="PayTermsOn"/>.</summary>
+    public PayTerms PayTerms { get; private set; }
 
-    public Compensation Compensation { get; private set; }
+    /// <summary>The terms before <see cref="PayTerms"/>, oldest first.</summary>
+    public IReadOnlyList<PastPayTerms> PastPayTerms => _pastPayTerms;
 
-    /// <summary>
-    /// The premium on top of the regular rate for overtime hours, as a percentage.
-    /// 50 means overtime is paid at 1.5 times the regular rate.
-    /// </summary>
-    public decimal OvertimePercentage { get; private set; }
+    public EmploymentType EmploymentType => PayTerms.EmploymentType;
+
+    public Compensation Compensation => PayTerms.Compensation;
+
+    /// <inheritdoc cref="Employees.PayTerms.OvertimePercentage"/>
+    public decimal OvertimePercentage => PayTerms.OvertimePercentage;
 
     public decimal OvertimeMultiplier => 1m + OvertimePercentage / 100m;
 
@@ -125,19 +130,40 @@ public sealed class Employee
             throw new DomainException($"{FullName} is not employed on {date:yyyy-MM-dd}.");
     }
 
-    public void ChangeEmploymentType(EmploymentType employmentType) => EmploymentType = employmentType;
+    public PayTerms PayTermsOn(DateOnly date) =>
+        _pastPayTerms.FirstOrDefault(p => date <= p.Through)?.Terms ?? PayTerms;
 
-    public void ChangeCompensation(Compensation compensation) => Compensation = compensation;
+    /// <summary>
+    /// Changes the pay terms from <paramref name="startingOn"/> on. Earlier days keep the terms they had, and any change
+    /// that was to start on or after that day is replaced. A start on or before the hire date replaces the terms entirely.
+    /// </summary>
+    public void ChangePayTerms(PayTerms terms, DateOnly startingOn)
+    {
+        var dayBefore = startingOn.AddDays(-1);
+        var before = PayTermsOn(dayBefore);
+        _pastPayTerms.RemoveAll(p => p.Through >= dayBefore);
+        if (startingOn <= HireDate)
+            _pastPayTerms.Clear();
+        else if (before != terms)
+            _pastPayTerms.Add(new PastPayTerms(dayBefore, before));
+        PayTerms = terms;
+    }
+
+    /// <summary>A copy of the employee whose only pay terms are the ones that apply on <paramref name="date"/>.</summary>
+    public Employee AsOf(DateOnly date)
+    {
+        var terms = PayTermsOn(date);
+        var copy = new Employee(Id, FirstName, LastName, BirthDate, HireDate, EndDate, terms.EmploymentType,
+            terms.Compensation, terms.OvertimePercentage, VacationDaysPermitted);
+        copy.ChangeTimeRecording(TimeRecording);
+        foreach (var (typeId, hours) in TimeOffHours.Entries)
+            copy.TimeOffHours.Set(typeId, hours);
+        return copy;
+    }
 
     /// <summary>Hours already entered the other way are kept and still paid.</summary>
     public void ChangeTimeRecording(TimeRecording timeRecording) => TimeRecording = timeRecording;
 
-    public void SetOvertimePercentage(decimal percentage)
-    {
-        if (percentage < 0)
-            throw new DomainException("Overtime percentage cannot be negative.");
-        OvertimePercentage = percentage;
-    }
 
     public void SetVacationDaysPermitted(int days)
     {
@@ -174,7 +200,7 @@ public sealed class Employee
         DateOnly date, TimeOffType type, IEnumerable<CompensatedTimeOff> existingTimeOff, HolidayCalendar holidays)
     {
         EnsureEmployedOn(date);
-        if (!GetsCompensatedTimeOff)
+        if (PayTermsOn(date).EmploymentType != EmploymentType.FullTime)
             throw new DomainException($"{FullName} is part-time and does not get compensated time off.");
         if (type.IsHoliday)
             throw new DomainException("Holidays come from the company holiday calendar and cannot be booked.");

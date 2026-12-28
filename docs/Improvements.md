@@ -1,7 +1,103 @@
 # Improvements backlog
 
-Findings from the structure and cleanliness review on 2026-10-07, in the order we plan to work through them.
-Check an item off when it's done, and note anything decided along the way under it.
+Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
+2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
+
+**Suggested order:** 24–30 (guided path; its mockup is approved), 18–20 (security basics), 3 (CI), then the rest. 12–17 are done.
+
+# Review of 2026-12-28
+
+"Reproduced" means it was run against a temporary database with made-up employees. The rest was found by reading the
+code or looking at the screens.
+
+## Wrong pay or lost data
+
+- [x] **12. Leaving in a locked period loses the final payout.** Reproduced: a salaried employee's last day was set inside an
+  already finalized week. The app accepted it, then left them out of the next period, so $375 of deferred overtime and all
+  unused vacation were never paid. `EmployeeService.UpdateAsync` has no locked-period check. *Fix:* pay the final
+  settlement in the next open period, or refuse the date and explain.
+  *Done 2026-12-28:* A last day in a finalized period is refused, and so is one that leaves hours or days off after it unpaid. To use an earlier last day, reopen the period (14). A last day that was already settled can't be changed; someone who comes back is added again.
+- [x] **13. Finalizing the newest period first strands older ones.** Reproduced: with nothing finalized yet, any ended period
+  can be finalized, and earlier weeks with hours can then never be. *Fix:* start at the first period that has hours, or
+  have setup ask for the first pay period.
+  *Done 2026-12-28:* The first period finalized must be the earliest one with hours. After that, hours can't be entered before it.
+- [x] **14. A finalized period can't be corrected, and nothing warns first.** Reproduced: an hourly employee with no hours
+  was finalized at $0 with no warning. *Fix:* check for missing hours, $0 rates, and unusual totals before finalizing. Allow
+  the latest period to be reopened, with a reason recorded.
+  *Done 2026-12-28:* Finalizing first lists missing hours, $0 pay, weeks over 60 hours, and vacation payouts. **Reopen to correct** opens the latest finalized period again. The reason and the old total are kept in `payroll_reopenings`, and the new PDF is a separate file marked as a correction. A period can't be reopened after the pay schedule changes.
+- [x] **15. A pay change rewrites hours already worked.** Reproduced: raising $20 to $25 today changed last week's unfinalized
+  pay from $800 to $1,000. Changing full-time or part-time status and time-off hours works the same way. *Fix:* give pay
+  rates a "starting on" date.
+  *Done 2026-12-28:* Full-time or part-time, pay, and overtime premium have a starting day, which is the current pay period unless another is chosen. A pay period is always paid at one rate, so a change starts with a period, not in the middle of one. **Still open:** changes to hours per day off, the overtime threshold, and other settings still apply to every period that isn't finalized.
+- [x] **16. Backups can push out all the good copies.** Reproduced: opening and closing the app 10 times in a day deleted
+  every older backup. The same would happen after a damaged or empty database. *Fix:* skip unchanged backups, keep a daily,
+  weekly, and monthly set, and run `PRAGMA integrity_check` before pruning. Also back up before a migration and before
+  finalizing, since a crash or forced shutdown skips the backup on exit.
+  *Done 2026-12-28:* Unchanged backups are skipped. The setting now counts days, and the last backup of each of 8 weeks and 12 months is kept too. A copy that fails `PRAGMA integrity_check` is discarded and nothing is pruned. Backups are also made before finalizing and reopening, and a copy is saved next to the database before an upgrade.
+- [x] **17. A failed report still locks the period.** Reproduced: a damaged PNG was accepted as the logo, then finalizing
+  locked the period and failed to write the PDF. The logo is stored in the run, so that report can never be made, even after
+  removing the logo. The screen also keeps showing the period as open. *Fix:* decode the logo when it's chosen, create the
+  PDF before locking, and always reload.
+  *Done 2026-12-28:* The PDF is written before the period locks, damaged logos are refused when chosen, and a damaged logo already stored with a finalized period is left off its report.
+
+## Security and privacy
+
+- [ ] **18. Backups and reports are unencrypted, in Documents.** They hold names, birth dates, and pay. Where OneDrive syncs
+  Documents, they go to the cloud. *Fix:* encrypt backups with a password the owner can recover from, offer a
+  password-protected PDF, and let the user choose the folder. Keep one copy off the computer, because the default folder is
+  on the same disk when OneDrive is off.
+- [ ] **19. There is no sign-in, and the database isn't encrypted.** Anyone using the Windows account can see and change all
+  pay. *Fix:* add an app password with an automatic lock, and encrypt the database (SQLCipher, or a key protected by Windows).
+  A password screen without encryption only hides the data. Until then, recommend a separate Windows account and BitLocker.
+- [ ] **20. There is no history of changes.** Edits to hours, pay, and settings leave no trace. *Fix:* add an append-only log
+  of what changed, when, from what, to what, and by which Windows user.
+- [ ] **21. Birth date is required but never used.** The form also fills in a date 30 years ago, so a made-up one is easily
+  saved. *Fix:* remove it or make it optional and blank.
+- [ ] **22. The installer isn't signed.** Windows shows an unknown-publisher warning. *Fix:* sign the exe and MSI.
+- [ ] **23. Each Windows user gets a separate, empty database.** The app installs for everyone, but its data is per user, so a
+  second person sees a blank app. *Fix:* explain it at setup, or support a shared location with sign-in. Also allow only
+  one running copy.
+
+## Ease of use
+
+- [ ] **24. Add the guided path as the home screen.** Enter hours → Check and fix → Approve → Send. It opens on the oldest
+  unfinished period and shows the one next action. Mockup, approved by the owner on 2026-12-28: [guided-path.html](mockups/guided-path.html). The current tabs
+  move behind People, Past pay periods, and Settings.
+- [ ] **25. First-time setup hides its own save button.** The window opens with only **Close** visible; **Save and continue** is
+  below the scroll. *Fix:* use a short wizard: how often you pay, payday, holidays, first employee. Move overtime, logo, and
+  backups to "More options" with their defaults.
+- [ ] **26. A new user lands on an empty table.** Nothing says to add an employee, and Edit and Add entry do nothing when
+  there's no one to act on. *Fix:* show what to do on empty screens, and disable buttons that can't work.
+- [ ] **27. Entering hours is slow.** Weekly totals are one person at a time, and shifts are one dialog each. *Fix:* one grid
+  for the whole team, plus "copy last week" and unpaid breaks.
+- [ ] **28. Add entry's suggested times often fail.** It suggests 8:00–4:00 today, which is refused before 4 PM as in the
+  future. After that day is saved, it suggests it again and is refused as an overlap. *Fix:* suggest the next empty day, and
+  use one date with start and end times.
+- [ ] **29. The Payroll tab opens on a period that can't be finalized.** It shows the current one with Finalize enabled, and
+  refuses only after the user confirms. *Fix:* open the next period due and say when it will be ready.
+- [ ] **30. There is no send step.** The app only saves a PDF. *Fix:* add "Start an email", "Show in folder", and "Mark as sent",
+  and show periods that are finalized but not sent.
+- [ ] **31. The wording assumes payroll knowledge.** Finalize → Approve, Gross pay → Pay before taxes, Deferred OT → Overtime
+  paid next time, Overtime premium 50% → Time and a half. Explain each amount with "Show the math". Write dates in messages
+  as Dec 20, not 2026-12-20.
+- [ ] **32. The holiday calendar starts empty.** Full-time employees get no holiday pay until each one is built by hand.
+  *Fix:* offer a checklist of common holidays in setup.
+- [ ] **33. Employee defaults cause mistakes.** Pay starts at $0.00 and saves that way. Hire date starts as today, so last
+  week's hours are refused. There is no way to delete an employee added by mistake.
+- [ ] **34. Year-end vacation payout is a surprise.** The period with Dec 31 adds every unused vacation day to gross pay with no
+  notice. *Fix:* explain it in the check step, and make it a setting, since many companies carry days over.
+- [ ] **35. Restoring a backup means renaming files by hand.** *Fix:* add Restore from backup in the app.
+
+## Decisions to make first
+
+- [x] **36. Weekly pay with a monthly payday.** Every schedule pays on one day of the month, so "every week" still means one
+  payday a month. Most weekly payrolls need a weekday, such as the Friday after the week ends.
+  *Decided 2026-12-28:* the monthly payday is right for this company. No change.
+- [ ] **37. Have an accountant confirm the pay rules.** In particular: paying salaried overtime a period late, allowing an
+  overtime premium under 50%, and states with daily overtime, which the app doesn't calculate. Overnight shifts across a
+  daylight-saving change are also off by an hour. *2026-12-28:* the owner put this off to a later session.
+
+# Structure review of 2026-10-07
 
 ## 1. Store names and company details in locked payroll runs
 

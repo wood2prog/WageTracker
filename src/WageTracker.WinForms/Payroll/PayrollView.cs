@@ -18,7 +18,10 @@ internal sealed class PayrollView : UserControl, IView
     private readonly Label _period = Build.Text(bold: true);
     private readonly Label _status = Build.Text();
     private readonly Label _total = Build.Text(bold: true);
+    private const int MaxWarningsShown = 12;
+
     private readonly Button _finalize;
+    private readonly Button _reopen;
     private readonly ComboBox _report = Build.DropDown(220);
     private readonly Button _createReport;
     private readonly DataGridView _statements;
@@ -38,6 +41,7 @@ internal sealed class PayrollView : UserControl, IView
         _periodOf.ValueChanged += async (_, _) => { if (!_loading) await ShowPeriodAsync(_periodOf.ToDateOnly()); };
 
         _finalize = Build.Button("Finalize and create report...", OnFinalize);
+        _reopen = Build.Button("Reopen to correct...", OnReopen);
         _report.SetChoices(reports.List().Select(r => new Choice<ReportDto>(r.Name, r)));
         if (_report.Items.Count > 0)
             _report.SelectedIndex = 0;
@@ -77,7 +81,7 @@ internal sealed class PayrollView : UserControl, IView
             Build.Button("Next period ▶", async (_, _) => await ShowPeriodAsync((_run?.End ?? _date).AddDays(1)))));
         header.Controls.Add(_period);
         header.Controls.Add(_status);
-        header.Controls.Add(Build.Bar(_finalize, Build.Text("Report"), _report, _createReport));
+        header.Controls.Add(Build.Bar(_finalize, _reopen, Build.Text("Report"), _report, _createReport));
 
         Controls.Add(split);
         Controls.Add(header);
@@ -91,10 +95,11 @@ internal sealed class PayrollView : UserControl, IView
         _period.Text = $"{Formats.Range(_run.Start, _run.End)}   ·   {_run.WeekCount} week{(_run.WeekCount == 1 ? "" : "s")}" +
             $"   ·   Paid {Formats.Date(_run.PayoutDate)}";
         _status.Text = _run.IsLocked
-            ? $"Finalized {_run.LockedAt:MMM d, yyyy h:mm tt}. These are the stored statements; nothing dated in this period can change."
+            ? $"Finalized {_run.LockedAt:MMM d, yyyy h:mm tt}. These are the stored statements; nothing dated in this period can change unless you reopen it."
             : "Not finalized. This is a preview from the current time entries and days off.";
         _status.ForeColor = _run.IsLocked ? SystemColors.ControlText : Color.DarkGoldenrod;
         _finalize.Enabled = !_run.IsLocked;
+        _reopen.Enabled = _run.IsLocked;
         EnableCreateReport();
         _total.Text = $"Total gross pay: {Formats.Money(_run.TotalGrossPay)}   ·   {_run.Statements.Count} employee{(_run.Statements.Count == 1 ? "" : "s")}";
 
@@ -122,17 +127,38 @@ internal sealed class PayrollView : UserControl, IView
     {
         if (_run is not { } run)
             return;
+        IReadOnlyList<string> warnings = [];
+        if (!await Ui.RunAsync(this, async () => warnings = await _payroll.CheckAsync(run.Start)))
+            return;
         if (!Ui.Confirm(this,
-                $"Finalize the pay period {Formats.Range(run.Start, run.End)}?\n\n" +
-                "This stores each employee's pay statement and locks the period, so nothing dated in it can be changed afterward. " +
-                "Then it creates the PDF report for the payroll accountant."))
+                $"Finalize the pay period {Formats.Range(run.Start, run.End)}?\n\n" + CheckFirst(warnings) +
+                "This creates the PDF report for the payroll accountant, stores each employee's pay statement, and locks the " +
+                "period, so nothing dated in it can be changed unless you reopen it."))
             return;
 
         FinalizeResult? result = null;
-        if (!await Ui.RunAsync(this, async () => result = await _payroll.FinalizeAsync(run.Start)))
-            return;
+        var finalized = await Ui.RunAsync(this, async () => result = await _payroll.FinalizeAsync(run.Start));
         await Ui.RunAsync(this, ReloadAsync);
-        OfferToOpen(result!.ReportLocation);
+        if (finalized)
+            OfferToOpen(result!.ReportLocation);
+    }
+
+    private static string CheckFirst(IReadOnlyList<string> warnings)
+    {
+        if (warnings.Count == 0)
+            return "";
+        var shown = string.Join("\n", warnings.Take(MaxWarningsShown).Select(w => $"•  {w}"));
+        var more = warnings.Count > MaxWarningsShown ? $"\n•  And {warnings.Count - MaxWarningsShown} more." : "";
+        return $"Check these first:\n{shown}{more}\n\n";
+    }
+
+    private async void OnReopen(object? sender, EventArgs e)
+    {
+        if (_run is not { } run)
+            return;
+        using var form = new ReopenForm(run.Start, run.End, reason => _payroll.ReopenAsync(run.Start, reason));
+        if (form.ShowDialog(this) == DialogResult.OK)
+            await Ui.RunAsync(this, ReloadAsync);
     }
 
     /// <summary>Reports that show stored statements can only be created once the period is finalized.</summary>

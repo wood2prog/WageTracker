@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WageTracker guided path (mockup)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9edf0;color:#1d2a33;font:16px/1.5 "Segoe UI",sans-serif}
+.win{max-width:1040px;margin:24px auto;background:#fff;border:1px solid #c5ced5;border-radius:8px;overflow:hidden}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 20px;border-bottom:1px solid #dde3e7}.bar b{margin-right:auto}
+.period{padding:20px 28px 4px}.period h1{font-size:24px;margin:0}.muted{color:#52636f}
+.path{display:flex;list-style:none;margin:18px 28px 0;padding:0}.path li{flex:1;position:relative}
+.path li+li:before{content:"";position:absolute;top:21px;right:calc(50% + 26px);width:calc(100% - 52px);height:4px;background:#d3dbe0}
+.path li.reached:before{background:#1c7c54}
+.path button{display:block;width:100%;background:none;border:0;padding:0 4px;font:inherit;color:#52636f;cursor:pointer}
+.path button:disabled{cursor:default}.path i{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 6px;border-radius:50%;border:3px solid #b4c0c8;background:#fff;font-style:normal;font-weight:700}
+.path .done i{background:#1c7c54;border-color:#1c7c54;color:#fff}.path .now i{border-color:#1660a8;background:#1660a8;color:#fff}.path .now button{color:#1d2a33;font-weight:600}
+main{padding:24px 28px 28px;min-height:390px}h2{font-size:21px;margin:0 0 4px}
+table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e1e6ea}th{font-weight:600;color:#52636f}.r{text-align:right}
+input{font:inherit;width:90px;padding:6px 8px;text-align:right;border:1px solid #8797a2;border-radius:4px}
+.btn{font:inherit;padding:8px 16px;border:1px solid #8797a2;border-radius:5px;background:#fff;cursor:pointer}.go{background:#1660a8;border-color:#1660a8;color:#fff;font-weight:600;padding:11px 22px}.go:disabled{background:#d9e0e5;border-color:#d9e0e5;color:#52636f;cursor:default}
+.foot{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:20px}
+.note{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;margin:10px 0;border-radius:6px;background:#fff3d6;border:1px solid #e5c26a}.ok{background:#e4f3eb;border-color:#93c9ac}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #f0a020;outline-offset:2px}summary{cursor:pointer;color:#1660a8}
+</style></head><body>
+<div class="win"><div class="bar"><b>WageTracker</b><span class="muted">Mockup with made-up people</span><button class="btn" disabled>People</button><button class="btn" disabled>Past pay periods</button><button class="btn" disabled>Settings</button></div>
+<div class="period"><h1>Dec 20 – Dec 26, 2026</h1><div class="muted">Payday is Sunday, Jan 10</div></div>
+<ol class="path" id="path"></ol><main id="main" aria-live="polite"></main></div>
+<script>
+const people=[{n:"Dana Kim",salary:58000},{n:"Maria Lopez",rate:22,full:1,h:""},{n:"Priya Shah",rate:25,full:1,h:"82"},{n:"Sam Reed",rate:18.5,h:"24"}];
+const steps=["Enter hours","Check and fix","Approve","Send to accountant"];
+let step=0,locked=false,sent=false,accepted=new Set();
+const $=n=>n.toLocaleString("en-US",{style:"currency",currency:"USD"}),esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+function hrs(t){t=String(t).trim();const m=t.match(/^(\d+):([0-5]\d)$/);if(m)return +m[1]+m[2]/60;return /^\d+(\.\d+)?$/.test(t)&&+t<=168?+t:null}
+function pay(p){if(p.salary)return{total:p.salary/52,why:`${$(p.salary)} a year ÷ 52 weeks`};
+ const w=hrs(p.h)||0,off=p.full?8:0,all=w+off,ot=Math.max(0,all-40),reg=all-ot,f=x=>+x.toFixed(2);
+ return{total:reg*p.rate+ot*p.rate*1.5,why:`${f(w)} hours worked${off?" + 8 hours for Christmas Day":""} = ${f(all)} hours. ${f(reg)} at ${$(p.rate)}${ot?`, and ${f(ot)} overtime at ${$(p.rate*1.5)} (anything over 40)`:""}.`}}
+const issues=()=>people.flatMap((p,i)=>p.salary?[]:hrs(p.h)===null?[{i,t:`${p.n} has no hours entered.`}]:hrs(p.h)>60&&!accepted.has(i)?[{i,t:`${p.n} has ${p.h} hours, which is unusually high. Is that right?`,high:1}]:[]);
+function draw(){
+ document.getElementById("path").innerHTML=steps.map((s,i)=>{const d=i<step||(i==3&&sent),n=i==step&&!d;return `<li class="${d?"done":n?"now":""} ${i<=step?"reached":""}"><button ${i>step||(locked&&i<2)?"disabled":""} ${n?'aria-current="step"':""} onclick="go(${i})"><i>${d?"✓":i+1}</i>${s}</button></li>`}).join("");
+ const total=people.reduce((a,p)=>a+pay(p).total,0),q=issues();let h="";
+ if(step==0)h=`<h2>How many hours did each person work?</h2><div class="muted">Type a total like 38.5 or 38:30. It saves as you go.</div><table><tr><th>Person</th><th>Hours worked</th><th>Also counted</th></tr>${people.map((p,i)=>`<tr><td>${p.n}</td><td>${p.salary?"Nothing to enter, paid a salary":`<input id="h${i}" aria-label="Hours for ${p.n}" value="${esc(p.h)}" oninput="people[${i}].h=this.value;accepted.delete(${i})">`}</td><td class="muted">${p.full?"Christmas Day, 8 hours":""}</td></tr>`).join("")}</table><div class="foot"><button class="btn go" onclick="go(1)">Next: check the numbers</button></div>`;
+ if(step==1)h=`<h2>${q.length?`${q.length} thing${q.length>1?"s":""} to look at`:"Everything looks good"}</h2>${q.map(x=>`<div class="note"><span>${esc(x.t)}</span><span><button class="btn" onclick="fix(${x.i})">Fix hours</button> <button class="btn" onclick="ok(${x.i},${x.high?1:0})">${x.high?"It's right":"Didn't work"}</button></span></div>`).join("")||'<div class="note ok">Everyone has hours, and nothing looks unusual.</div>'}<table><tr><th>Person</th><th>How we got this</th><th class="r">Pay before taxes</th></tr>${people.map(p=>`<tr><td>${p.n}</td><td><details><summary>Show the math</summary>${pay(p).why}</details></td><td class="r">${$(pay(p).total)}</td></tr>`).join("")}<tr><th>Total</th><td></td><th class="r">${$(total)}</th></tr></table><div class="foot">${q.length?'<span class="muted">Answer the questions above to continue</span>':""}<button class="btn go" ${q.length?"disabled":""} onclick="go(2)">Next: approve</button></div>`;
+ if(step==2)h=locked?`<h2>Approved</h2><p>These hours are locked and the report is ready.</p><div class="foot"><button class="btn" onclick="locked=false;sent=false;draw()">Reopen to make a change</button><button class="btn go" onclick="go(3)">Next: send</button></div>`:`<h2>Ready to approve ${$(total)} for ${people.length} people?</h2><p>Approving locks these hours and makes the report for your accountant. If you spot a mistake afterward, you can reopen this pay period until the next one is approved.</p><div class="foot"><button class="btn" onclick="go(1)">Go back and change something</button><button class="btn go" onclick="locked=true;go(3)">Approve and make the report</button></div>`;
+ if(step==3)h=sent?`<h2>All done for this pay period</h2><div class="note ok">Report marked as sent. Next up: Dec 27 – Jan 2, ready after Saturday, Jan 2.</div><div class="foot"><button class="btn" onclick="location.reload()">Start the mockup again</button></div>`:`<h2>Send the report to your accountant</h2><p>Payroll Dec 20 – Dec 26, 2026 (PDF), password protected</p><p><button class="btn">Open the report</button> <button class="btn">Show it in its folder</button> <button class="btn">Start an email</button></p><p class="muted">It has names and pay in it, so share the password by phone or text, not in the same email.</p><div class="foot"><button class="btn" onclick="go(2)">I found a mistake</button><button class="btn go" onclick="sent=true;draw()">I've sent it</button></div>`;
+ document.getElementById("main").innerHTML=h}
+function go(i){step=i;draw()}
+function fix(i){go(0);const e=document.getElementById("h"+i);e.focus();e.select()}
+function ok(i,high){if(high)accepted.add(i);else people[i].h="0";draw()}
+draw();
+</script></body></html>

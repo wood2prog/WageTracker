@@ -16,13 +16,18 @@ internal static class PdfLayout
 
     public static CultureInfo Culture => CultureInfo.CurrentCulture;
 
-    /// <summary>Writes the report to the reports folder as "<paramref name="name"/> start to end.pdf".</summary>
+    /// <summary>
+    /// Writes the report to the reports folder as "<paramref name="name"/> start to end.pdf", with
+    /// <paramref name="suffix"/> after the dates. The file is touched only once the whole report has been made.
+    /// </summary>
     /// <returns>The file path.</returns>
-    public static string Write(StorageOptions options, string name, PayrollReport report, string title, Action<ColumnDescriptor> content)
+    public static string Write(
+        StorageOptions options, string name, PayrollReport report, string title, Action<ColumnDescriptor> content, string suffix = "")
     {
+        var pdf = Document(report, title, content).GeneratePdf();
         Directory.CreateDirectory(options.ReportsFolder);
-        var path = Path.Combine(options.ReportsFolder, $"{name} {report.Run.Start:yyyy-MM-dd} to {report.Run.End:yyyy-MM-dd}.pdf");
-        Document(report, title, content).GeneratePdf(path);
+        var path = Path.Combine(options.ReportsFolder, $"{name} {report.Run.Start:yyyy-MM-dd} to {report.Run.End:yyyy-MM-dd}{suffix}.pdf");
+        File.WriteAllBytes(path, pdf);
         return path;
     }
 
@@ -36,7 +41,8 @@ internal static class PdfLayout
 
             page.Header().PaddingBottom(10).Row(header =>
             {
-                if (report.CompanyLogo is { } logo)
+                // Logos are checked when they are chosen, but a period finalized before that check can hold a damaged one.
+                if (report.CompanyLogo is { } logo && ImageValidator.CanDecode(logo))
                     header.ConstantItem(80).PaddingRight(12).MaxHeight(60).Image(logo).FitArea();
 
                 header.RelativeItem().Column(text =>

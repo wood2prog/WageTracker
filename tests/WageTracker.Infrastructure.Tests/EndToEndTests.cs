@@ -28,6 +28,7 @@ public sealed class EndToEndTests : IDisposable
             {
                 o.DatabasePath = _db.Options.DatabasePath;
                 o.ReportsFolder = _db.Options.ReportsFolder;
+                o.BackupsFolder = _db.Options.BackupsFolder; // finalizing makes a backup
             })
             .AddSingleton<IClock>(new FixedClock(new DateTime(2026, 9, 29, 17, 0, 0)))
             .BuildServiceProvider();

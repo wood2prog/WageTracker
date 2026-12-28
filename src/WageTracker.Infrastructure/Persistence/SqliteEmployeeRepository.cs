@@ -23,6 +23,7 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
                 $recording)
             """, Parameters(employee));
         SaveTimeOffHours(connection, tx, employee);
+        SavePastPayTerms(connection, tx, employee);
         tx.Commit();
     }
 
@@ -39,13 +40,20 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
             """, Parameters(employee));
         connection.Execute(tx, "DELETE FROM employee_time_off_hours WHERE employee_id = $id", ("$id", employee.Id));
         SaveTimeOffHours(connection, tx, employee);
+        connection.Execute(tx, "DELETE FROM employee_past_pay_terms WHERE employee_id = $id", ("$id", employee.Id));
+        SavePastPayTerms(connection, tx, employee);
         tx.Commit();
     }
 
     private async Task<List<Employee>> LoadAsync(string where, params (string, object?)[] parameters)
     {
         await using var connection = await db.OpenAsync();
-        var employees = await connection.QueryAsync($"SELECT e.* FROM employees e {where}", Map, parameters);
+        var pastTerms = (await connection.QueryAsync(
+                $"SELECT p.* FROM employee_past_pay_terms p JOIN employees e ON e.id = p.employee_id {where}",
+                r => (EmployeeId: r.Guid("employee_id"), Terms: new PastPayTerms(r.Date("through_date"), MapPayTerms(r))),
+                parameters))
+            .ToLookup(p => p.EmployeeId, p => p.Terms);
+        var employees = await connection.QueryAsync($"SELECT e.* FROM employees e {where}", r => Map(r, pastTerms), parameters);
         var overrides = (await connection.QueryAsync(
                 $"SELECT h.* FROM employee_time_off_hours h JOIN employees e ON e.id = h.employee_id {where}",
                 r => (EmployeeId: r.Guid("employee_id"), TypeId: r.Guid("time_off_type_id"), Hours: r.Decimal("hours_per_day")),
@@ -60,24 +68,32 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
         return employees;
     }
 
-    private static Employee Map(SqliteDataReader r)
+    /// <summary>Reads the pay terms columns, which employees and employee_past_pay_terms share.</summary>
+    private static PayTerms MapPayTerms(SqliteDataReader r)
     {
         var amount = r.Decimal("compensation_amount");
         var compensation = r.Enum<CompensationType>("compensation_type") == CompensationType.Salary
             ? Compensation.Salary(amount, r.Bool("overtime_eligible"))
             : Compensation.Hourly(amount);
+        return new PayTerms(r.Enum<EmploymentType>("employment_type"), compensation, r.Decimal("overtime_percentage"));
+    }
 
+    private static Employee Map(SqliteDataReader r, ILookup<Guid, PastPayTerms> pastTerms)
+    {
+        var id = r.Guid("id");
+        var terms = MapPayTerms(r);
         var employee = new Employee(
-            r.Guid("id"),
+            id,
             r.Text("first_name"),
             r.Text("last_name"),
             r.Date("birth_date"),
             r.Date("hire_date"),
             r.DateOrNull("end_date"),
-            r.Enum<EmploymentType>("employment_type"),
-            compensation,
-            r.Decimal("overtime_percentage"),
-            r.Int("vacation_days_permitted"));
+            terms.EmploymentType,
+            terms.Compensation,
+            terms.OvertimePercentage,
+            r.Int("vacation_days_permitted"),
+            pastTerms[id]);
         employee.ChangeTimeRecording(r.Enum<TimeRecording>("time_recording"));
         return employee;
     }
@@ -90,6 +106,21 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
         ("$otEligible", e.Compensation.OvertimeEligible), ("$otPct", e.OvertimePercentage),
         ("$vacation", e.VacationDaysPermitted), ("$recording", e.TimeRecording),
     ];
+
+    private static void SavePastPayTerms(SqliteConnection connection, SqliteTransaction tx, Employee employee)
+    {
+        foreach (var (through, terms) in employee.PastPayTerms)
+        {
+            connection.Execute(tx, """
+                INSERT INTO employee_past_pay_terms (employee_id, through_date, employment_type, compensation_type,
+                    compensation_amount, overtime_eligible, overtime_percentage)
+                VALUES ($e, $through, $employment, $compType, $amount, $otEligible, $otPct)
+                """,
+                ("$e", employee.Id), ("$through", through), ("$employment", terms.EmploymentType),
+                ("$compType", terms.Compensation.Type), ("$amount", terms.Compensation.Amount),
+                ("$otEligible", terms.Compensation.OvertimeEligible), ("$otPct", terms.OvertimePercentage));
+        }
+    }
 
     private static void SaveTimeOffHours(SqliteConnection connection, SqliteTransaction tx, Employee employee)
     {

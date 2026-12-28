@@ -198,8 +198,9 @@ internal sealed class SettingsForm : AppForm
         Add("Company name", _companyName);
         Add("Logo", Build.Row(_logo, Build.Button("Choose...", OnChooseLogo), Build.Button("Remove", OnRemoveLogo)));
         Explain(Note("The name and logo appear at the top of the payroll report. The logo must be a PNG or JPEG of at most 2 MB."));
-        Add("Backups to keep", _backupsToKeep);
-        Explain(Note("The database is backed up to Documents\\WageTracker Backups each time WageTracker closes."));
+        Add("Days of backups to keep", _backupsToKeep);
+        Explain(Note("The database is backed up to Documents\\WageTracker Backups when WageTracker closes and before a pay " +
+            "period is finalized. Some weekly and monthly backups are kept longer."));
         fields.Controls.Add(new Label { AutoSize = true });
         fields.Controls.Add(_saveGeneral);
 

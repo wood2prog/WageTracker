@@ -28,7 +28,7 @@ The first time WageTracker starts, it opens the settings page before anything el
 - **Payout day**: the day of the month (1–28) payroll is paid.
 - **Overtime**: hours per week before overtime starts (40 by default), and whether paid time off counts toward it.
 - **Company name and logo** (optional): shown at the top of the payroll report.
-- **Backups to keep**: 10 by default.
+- **Days of backups to keep**: 10 by default.
 
 Click **Save and continue**. You can then add time-off types and company holidays, or close the window to start. If you close setup without saving, WageTracker exits and asks again next time.
 
@@ -39,6 +39,8 @@ Everything can be changed later from **File > Settings**.
 ### Employees tab
 
 Add and edit employees: name, birth date, hire date, last day (for someone who has left), full-time or part-time, hourly rate or annual salary, overtime premium, vacation days per year, and whether hours are entered **daily** (each shift's start and end) or **weekly** (one total per week, such as from a timesheet). **Time-off hours...** sets an employee's own hours per day for each type of time off. Types left blank use the default from settings.
+
+When you change someone's pay, overtime, or full-time status, **Pay changes start** sets the pay period it begins with. Earlier hours keep the old pay. Someone's last day can't be in a pay period that is already finalized; reopen the period first if it is the latest one.
 
 ### Time tab
 
@@ -55,7 +57,8 @@ The header shows the week's hours, any company holidays, and how much vacation t
 Choose a pay period to see each employee's pay statement: base pay, overtime, deferred overtime, vacation payout, and gross pay. Select an employee to see their hours week by week.
 
 - An open period shows a **preview** that updates as time is entered.
-- **Finalize and create report...** locks the period and writes the PDF report. After that, nothing dated inside the period can be changed. Periods must be finalized in order, and only after they have ended.
+- **Finalize and create report...** locks the period and writes the PDF report. It first lists anything worth checking, such as an hourly employee with no hours. After that, nothing dated inside the period can be changed. Periods must be finalized in order, starting with the first one that has hours, and only after they have ended.
+- **Reopen to correct...** opens the latest finalized period again so you can fix a mistake. Enter the reason, make the change, and finalize it again. The new PDF is marked as a correction, and the first one is kept.
 - **Create report again** rewrites the PDF for a finalized period, for example if the first copy was lost.
 
 ### Typing hours
@@ -80,7 +83,7 @@ Anywhere you enter hours, you can type decimal hours (`7.5`) or hours and minute
 
 The database is kept outside OneDrive on purpose, because file syncing can corrupt a database while it is open.
 
-**Backups** are made automatically every time WageTracker closes. Each one is named `WageTracker yyyy-MM-dd HH-mm-ss.db`, and the oldest are deleted once there are more than the number set in settings. To restore one, close WageTracker, then copy the backup over `wagetracker.db` and rename it to `wagetracker.db`.
+**Backups** are made automatically when WageTracker closes and before a pay period is finalized or reopened, if anything has changed. Each one is named `WageTracker yyyy-MM-dd HH-mm-ss.db`. The last backup of each day is kept for the number of days set in settings, along with one for each of the last 8 weeks and 12 months. Before an upgrade changes the database, a copy is also saved next to it. To restore one, close WageTracker, then copy the backup over `wagetracker.db` and rename it to `wagetracker.db`.
 
 The reports and backups folders can be opened from the **File** menu.
 

@@ -1,6 +1,6 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 using WageTracker.Application.Abstractions;
+using WageTracker.Domain.Calendar;
 
 namespace WageTracker.Infrastructure.Persistence;
 
@@ -10,11 +10,15 @@ namespace WageTracker.Infrastructure.Persistence;
 /// </summary>
 public sealed class SqliteDatabaseBackup(StorageOptions options, SqliteConnectionFactory db) : IDatabaseBackup
 {
+    /// <summary>Besides the daily backups, the last backup of each of the newest weeks and months is kept.</summary>
+    public const int WeeksToKeep = 8;
+    public const int MonthsToKeep = 12;
+
     private const string Prefix = "WageTracker ";
     private const string TimestampFormat = "yyyy-MM-dd HH-mm-ss";
     private const string Extension = ".db";
 
-    public async Task<string?> BackupAsync(DateTime timestamp, int backupsToKeep)
+    public async Task<string?> BackupAsync(DateTime timestamp, int daysToKeep)
     {
         if (!File.Exists(options.DatabasePath))
             return null;
@@ -22,36 +26,57 @@ public sealed class SqliteDatabaseBackup(StorageOptions options, SqliteConnectio
         Directory.CreateDirectory(options.BackupsFolder);
         var path = Path.Combine(options.BackupsFolder,
             Prefix + timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture) + Extension);
+        var newest = Backups().FirstOrDefault().Path;
 
         await using (var source = await db.OpenAsync())
-        await using (var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+            DatabaseCopy.Create(source, path);
+
+        if (newest is not null && newest != path && SameContents(newest, path))
         {
-            DataSource = path,
-            Pooling = false, // release the file as soon as the backup is done
-        }.ToString()))
-        {
-            await destination.OpenAsync();
-            source.BackupDatabase(destination);
+            File.Delete(path);
+            return newest;
         }
 
-        Prune(backupsToKeep);
+        Prune(daysToKeep);
         return path;
     }
 
-    private void Prune(int backupsToKeep)
+    /// <summary>
+    /// Keeps every backup from the newest day, the last one of each of the newest <paramref name="daysToKeep"/> days that
+    /// have any, and the last one of each recent week and month. So many backups in one day, or many days of backing up a
+    /// database that has gone wrong, don't push out the older good ones.
+    /// </summary>
+    private void Prune(int daysToKeep)
     {
-        var backups = Directory.GetFiles(options.BackupsFolder, Prefix + "*" + Extension)
-            .Where(IsBackupName)
-            .OrderByDescending(Path.GetFileName, StringComparer.Ordinal); // the timestamp format sorts by name
+        var backups = Backups();
+        if (backups.Count == 0)
+            return;
 
-        foreach (var old in backups.Skip(backupsToKeep))
-            File.Delete(old);
+        var keep = backups.Where(b => b.Taken.Date == backups[0].Taken.Date)
+            .Concat(backups.DistinctBy(b => b.Taken.Date).Take(daysToKeep))
+            .Concat(backups.DistinctBy(b => WorkWeek.Containing(DateOnly.FromDateTime(b.Taken)).Start).Take(WeeksToKeep))
+            .Concat(backups.DistinctBy(b => (b.Taken.Year, b.Taken.Month)).Take(MonthsToKeep))
+            .Select(b => b.Path)
+            .ToHashSet();
+
+        foreach (var (path, _) in backups.Where(b => !keep.Contains(b.Path)))
+            File.Delete(path);
     }
 
-    private static bool IsBackupName(string path)
+    /// <summary>The backups in the folder, newest first.</summary>
+    private List<(string Path, DateTime Taken)> Backups()
     {
-        var name = Path.GetFileNameWithoutExtension(path);
-        return name.StartsWith(Prefix, StringComparison.Ordinal)
-            && DateTime.TryParseExact(name[Prefix.Length..], TimestampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+        var backups = new List<(string Path, DateTime Taken)>();
+        foreach (var path in Directory.GetFiles(options.BackupsFolder, Prefix + "*" + Extension))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (name.StartsWith(Prefix, StringComparison.Ordinal)
+                && DateTime.TryParseExact(name[Prefix.Length..], TimestampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var taken))
+                backups.Add((path, taken));
+        }
+        return backups.OrderByDescending(b => b.Taken).ToList();
     }
+
+    private static bool SameContents(string a, string b) =>
+        new FileInfo(a).Length == new FileInfo(b).Length && File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
 }

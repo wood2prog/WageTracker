@@ -20,7 +20,7 @@ Layout:
 
 - `src/WageTracker.Domain` has no dependencies and targets `net10.0`. Folders: `Calendar` (WorkWeek), `Employees`, `TimeTracking` (TimeEntry, WeeklyHours), `TimeOff`, `Payroll` (schedules, `PayrollSettings`, `PayStatement` calculation, and `PayrollRun` locking).
 - `src/WageTracker.Application` references only Domain. It contains:
-  - `Abstractions`: the ports Infrastructure implements. These are the repositories (in `Repositories.cs`), `IPayrollReportWriter`, `IErrorLog`, and `IClock`.
+  - `Abstractions`: the ports Infrastructure implements. These are the repositories (in `Repositories.cs`), `IPayrollReportWriter`, `IImageValidator`, `IDatabaseBackup`, `IErrorLog`, and `IClock`.
   - One use-case service per area: `EmployeeService`, `TimeEntryService`, `TimeOffService`, `SettingsService`, `HolidayService`, and `PayrollService`.
   - `Reports`: the pay period reports the Payroll tab lists. Each implements `IPeriodReport` (name, whether the period must be finalized, `CreateAsync(date)`) and is registered in `AddWageTrackerApplication()`, in list order. `ReportService` lists them and creates one by name. There are three: `PayrollPeriodReport` re-exports the accountant's report (finalized periods only); `HoursSummaryReport` lists each employee's total compensated hours; and `RegularAndOvertimeHoursReport` shows the hourly rate and splits those hours into regular and overtime (no pay amounts). The two hours reports work on open periods as a preview and share `IHoursReportWriter`; the payroll report uses `IPayrollReportWriter`.
   - `AddWageTrackerApplication()`, which registers the services.
@@ -29,7 +29,7 @@ Layout:
 - `src/WageTracker.Infrastructure` references Application. It contains:
   - SQLite repositories written by hand with `Microsoft.Data.Sqlite`. There is no ORM: repositories rebuild domain objects through their public load constructors.
   - The QuestPDF report writers (Community license). `PdfLayout` holds the page they share: header with company and logo, period, preview notice, and page numbers.
-  - `SqliteDatabaseBackup`, which makes the backups.
+  - `SqliteDatabaseBackup`, which makes the backups, and `DatabaseCopy`, which makes and checks the copy. `SqliteConnectionFactory` also copies the database next to itself before migrating it.
   - `FileErrorLog`, which appends unexpected errors with their stack traces to `WageTracker.log`. Past 1 MB the file is renamed to `WageTracker.old.log`, so at most two are kept. It never throws.
   - `AddWageTrackerInfrastructure()`, which registers them.
 - `src/WageTracker.WinForms` (`net10.0-windows`, assembly `WageTracker.exe`) is the composition root and references Application and Infrastructure. It contains:
@@ -83,11 +83,12 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - the overtime threshold and the "time off counts toward overtime" option;
   - time-off types and the holiday calendar;
   - the company name (optional, up to 100 characters) and logo (optional PNG or JPEG, up to 2 MB, stored in the database), both shown in the report header;
-  - the number of backups to keep (1–365, default 10).
+  - the days of backups to keep (1–365, default 10).
 - **Backups**:
-  - The UI calls `BackupService.BackupAsync()` when the app exits.
+  - The UI calls `BackupService.BackupAsync()` when the app exits, and `PayrollService` calls it before finalizing or reopening.
   - Each backup is a consistent SQLite online-backup copy named `WageTracker yyyy-MM-dd HH-mm-ss.db`, saved in `Documents\WageTracker Backups`.
-  - After each backup, the oldest backups beyond the configured count are deleted. Only files whose names match that exact pattern are ever deleted.
+  - A backup identical to the newest one is skipped. One that fails SQLite's integrity check is discarded, and nothing is deleted.
+  - Pruning keeps every backup from the newest day, the last one of each of the configured number of days, and the last one of each of 8 weeks and 12 months. Only files whose names match that exact pattern are ever deleted.
 - **Employee**: first and last name, birthdate, hire date, optional end date, full-time or part-time, overtime percentage, vacation days permitted, and more fields to come.
 - **Employment dates**:
   - Both the hire date and the end date are inclusive.
@@ -97,6 +98,11 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - Salaried pay for a partial week is weekly salary ÷ 5 for each Monday–Friday employed.
   - The vacation allowance is **not** prorated in the hire or end year.
   - In a leaver's final period (the one containing their end date), unused vacation is paid out, and salaried overtime earned that period is paid then instead of being deferred.
+  - The end date can't be set inside a locked period, or changed once the period it was in is locked, because final pay is settled there. Neither date can be moved so that recorded time falls outside employment.
+- **Pay terms**: employment type, compensation, and overtime percentage are one `PayTerms` record.
+  - `Employee.PayTerms` holds the newest; `PastPayTerms` holds the ones it replaced, each with the last day it applied. Use `PayTermsOn(date)` or `AsOf(date)` for a given day.
+  - A change starts on the first day of a pay period that isn't locked (by default the current one), or on or before the hire date to replace the terms entirely.
+  - `PayStatement.Calculate` pays the whole period on the terms of its first day.
 - **Full-time vs. part-time**: only full-time employees get compensated time off (holidays, vacation, and other types) and the year-end vacation payout. Part-time employees are paid only for hours worked, plus overtime.
 - **Compensation types**: hourly and salary. Salary pays annual ÷ 52 for each week in the period.
   - **Compensated hours** (`PayStatement.CompensatedRegularHours`/`CompensatedOvertimeHours`, and per week in `WeekDto.TotalHours`), used by the hours reports and the payroll report's Total hours column: for hourly, the regular and overtime hours. For salary, each week stores `SalaryHours` (the overtime threshold ÷ 5 per weekday employed), whatever hours were recorded; overtime counts only if eligible, in the week it's earned. Each statement stores `OvertimeEligible` for this.
@@ -116,6 +122,8 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - No other time off can be booked on a company holiday.
 - **Vacation**: the permitted days are per calendar year and are checked off as they're used. Booking beyond the allowance is refused. Unused days are paid out in the last pay period of the year, meaning the period that contains Dec 31. The payout is days × vacation hours × hourly rate. For salaried employees, that rate is weekly salary ÷ threshold.
 - **Locking**: when the report for the payroll accountant is created, the period's `PayrollRun` locks. It stores each `PayStatement` (including the employee's name) and the company name and logo as a snapshot, and nothing dated inside a locked period can change. Reports for a locked period use those stored values, not the current ones.
-  - Periods are finalized **in order**: only the period right after the latest locked one can be finalized, and only after it has ended.
+  - Periods are finalized **in order**: only the period right after the latest locked one can be finalized, and only after it has ended. The first one finalized must be the earliest with hours, and hours can't be entered before it afterward.
+  - The report is written before the run is saved, so a failed report leaves the period open. `PayrollService.CheckAsync` lists things to look at first, such as missing hours; it never blocks.
+  - `PayrollService.ReopenAsync` reopens only the **latest** locked period, with a reason, unless the schedule changed since. It deletes the run and keeps a `PayrollReopening` record. Reports finalized again carry a `CorrectionNumber` and get their own file name.
   - The report is a **PDF**. For each employee it shows the pay lines (base, overtime including carried-over overtime, deferred overtime, vacation payout, gross) and a week-by-week table of worked, time-off, regular, and overtime hours. Grand totals come at the end. Infrastructure writes it through `IPayrollReportWriter`.
 - **Changing the pay schedule**: a new schedule takes effect the day after the last locked period (`PayrollSettings.ScheduleEffectiveFrom`). The first new period is trimmed to start on that Sunday. Dates before it belong to locked runs, so look those runs up rather than asking the schedule.

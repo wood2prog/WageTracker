@@ -7,6 +7,10 @@ namespace WageTracker.Application.Employees;
 /// <param name="CompensationAmount">The hourly rate, or the annual salary.</param>
 /// <param name="SalariedOvertimeEligible">Ignored for hourly employees, who always earn overtime.</param>
 /// <param name="TimeRecording">Whether hours are entered each day or as one total per week.</param>
+/// <param name="PayStartsOn">
+/// When editing, the first day a change to full-time or part-time, pay, or overtime applies: the start of a pay period that isn't
+/// finalized, or the hire date or earlier to replace the old pay entirely. Null means the current pay period.
+/// </param>
 public sealed record EmployeeInput(
     string FirstName,
     string LastName,
@@ -19,13 +23,22 @@ public sealed record EmployeeInput(
     bool SalariedOvertimeEligible,
     decimal OvertimePercentage,
     int VacationDaysPermitted,
-    TimeRecording TimeRecording = TimeRecording.Daily)
+    TimeRecording TimeRecording = TimeRecording.Daily,
+    DateOnly? PayStartsOn = null)
 {
+    internal PayTerms ToPayTerms() => new(EmploymentType, ToCompensation(), OvertimePercentage);
+
     internal Compensation ToCompensation() => CompensationType == CompensationType.Salary
         ? Compensation.Salary(CompensationAmount, SalariedOvertimeEligible)
         : Compensation.Hourly(CompensationAmount);
 }
 
+/// <summary>When a pay change can start.</summary>
+/// <param name="Starts">Latest first: the next pay period, the current one, and earlier ones that aren't finalized.</param>
+/// <param name="Default">The current pay period, so a change doesn't alter pay for hours already worked in earlier ones.</param>
+public sealed record PayStartsDto(IReadOnlyList<DateOnly> Starts, DateOnly Default);
+
+/// <param name="PayStartsOn">The first day the pay shown applies, or null if it always has. It can be in the future.</param>
 /// <param name="TimeOffHoursOverrides">The employee's own hours per day, keyed by time-off type ID.</param>
 public sealed record EmployeeDto(
     Guid Id,
@@ -42,6 +55,7 @@ public sealed record EmployeeDto(
     decimal OvertimePercentage,
     int VacationDaysPermitted,
     TimeRecording TimeRecording,
+    DateOnly? PayStartsOn,
     IReadOnlyDictionary<Guid, decimal> TimeOffHoursOverrides)
 {
     internal static EmployeeDto From(Employee e) => new(
@@ -59,6 +73,7 @@ public sealed record EmployeeDto(
         e.OvertimePercentage,
         e.VacationDaysPermitted,
         e.TimeRecording,
+        e.PastPayTerms.Count == 0 ? null : e.PastPayTerms[^1].Through.AddDays(1),
         new Dictionary<Guid, decimal>(e.TimeOffHours.Entries));
 }
 

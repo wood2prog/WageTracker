@@ -68,6 +68,45 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Past_pay_terms_round_trip()
+    {
+        var employee = await SavedEmployeeAsync(Compensation.Salary(61_500.55m, overtimeEligible: true));
+        var other = await SavedEmployeeAsync();
+        employee.ChangePayTerms(new PayTerms(EmploymentType.PartTime, Compensation.Hourly(20.25m), 75m), Sunday);
+        employee.ChangePayTerms(new PayTerms(EmploymentType.FullTime, Compensation.Hourly(22m), 50m), Sunday.AddDays(7));
+        await Employees.UpdateAsync(employee);
+        await Employees.UpdateAsync(employee);
+
+        var loaded = (await Employees.ListAsync()).Single(e => e.Id == employee.Id);
+
+        Assert.Equal(employee.PastPayTerms, loaded.PastPayTerms);
+        Assert.Equal(2, loaded.PastPayTerms.Count);
+        Assert.Equal(employee.PayTerms, loaded.PayTerms);
+        Assert.Empty((await Employees.GetAsync(other.Id))!.PastPayTerms);
+    }
+
+    [Fact]
+    public async Task Reopening_a_run_removes_it_and_keeps_a_record()
+    {
+        var settings = await SavedSettingsAsync();
+        var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m));
+        var period = settings.PeriodContaining(Sunday);
+        var repo = new SqlitePayrollRunRepository(_db.Factory);
+        var run = new PayrollRun(period, settings.PayoutDateFor(period));
+        run.Lock([PayStatement.Calculate(employee, period, settings, [], [], null)], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
+        await repo.AddAsync(run);
+
+        var reopening = run.Reopen("Wrong hours", new DateTime(2026, 9, 15, 8, 0, 0));
+        await repo.ReopenAsync(run, reopening);
+
+        Assert.Null(await repo.GetLatestLockedAsync());
+        Assert.Equal(1000m, reopening.GrossPay);
+        Assert.Equal([reopening], await repo.ListReopeningsAsync(Sunday));
+        Assert.Empty(await repo.ListReopeningsAsync(Sunday.AddDays(7)));
+        await repo.AddAsync(run); // the same period can be stored again
+    }
+
+    [Fact]
     public async Task Weekly_totals_are_saved_replaced_listed_and_removed()
     {
         var employee = await SavedEmployeeAsync();

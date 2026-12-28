@@ -1,4 +1,5 @@
 using WageTracker.Application.Abstractions;
+using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 
@@ -26,6 +27,21 @@ internal static class RepositoryExtensions
     {
         foreach (var run in await runs.ListLockedOverlappingAsync(date, date))
             run.EnsureCanChange(date);
+    }
+
+    /// <summary>The last day of the latest locked pay period, or null if nothing is locked. No day through it can be paid again.</summary>
+    public static async Task<DateOnly?> LockedThroughAsync(this IPayrollRunRepository runs) =>
+        (await runs.GetLatestLockedAsync())?.Period.End;
+
+    /// <summary>
+    /// Throws if hours worked in [start, end) could not be paid: if any part is in a locked pay period, or before the first one.
+    /// </summary>
+    public static async Task EnsureCanBePaidAsync(this IPayrollRunRepository runs, DateTime start, DateTime end)
+    {
+        await runs.EnsureCanChangeAsync(start, end);
+        if (await runs.LockedThroughAsync() is { } lockedThrough && DateOnly.FromDateTime(start) <= lockedThrough)
+            throw new DomainException(
+                $"{start:MMM d, yyyy} is before the first finalized pay period, so hours there can never be paid.");
     }
 
     /// <summary>Throws if any part of [start, end) is in a locked pay period.</summary>

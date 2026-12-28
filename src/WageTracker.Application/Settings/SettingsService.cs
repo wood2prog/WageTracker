@@ -6,7 +6,7 @@ using WageTracker.Domain.Payroll;
 namespace WageTracker.Application.Settings;
 
 /// <summary>The settings page: pay schedule, payout day, overtime, and time-off types. Every change returns the updated settings.</summary>
-public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrollRunRepository runs)
+public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrollRunRepository runs, IImageValidator images)
 {
     public async Task<bool> IsConfiguredAsync() => await settings.GetAsync() is not null;
 
@@ -27,6 +27,7 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
     {
         if (await settings.GetAsync() is not null)
             throw new DomainException("Payroll settings are already set up.");
+        EnsureReadable(input.CompanyLogo);
         var created = PayrollSettings.CreateDefault(input.Schedule.ToSchedule(), input.PayoutDayOfMonth);
         input.ApplyTo(created);
         await settings.SaveAsync(created);
@@ -39,6 +40,7 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
     /// </summary>
     public async Task<PayrollSettingsDto> SaveGeneralAsync(GeneralSettingsInput input)
     {
+        EnsureReadable(input.CompanyLogo);
         var current = await settings.RequireAsync();
         if (current.Schedule.Frequency != input.Schedule.Frequency || current.Schedule.Anchor != ScheduleAnchor(input.Schedule))
             current.ChangeSchedule(input.Schedule.ToSchedule(), (await runs.GetLatestLockedAsync())?.Period.End.AddDays(1));
@@ -69,7 +71,11 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
 
     /// <param name="image">The contents of a PNG or JPEG file of at most 2 MB, or null to remove the logo.</param>
     public Task<PayrollSettingsDto> SetCompanyLogoAsync(byte[]? image) =>
-        ChangeAsync(s => s.SetCompanyLogo(image));
+        ChangeAsync(s =>
+        {
+            EnsureReadable(image);
+            s.SetCompanyLogo(image);
+        });
 
     public Task<PayrollSettingsDto> SetBackupsToKeepAsync(int count) =>
         ChangeAsync(s => s.SetBackupsToKeep(count));
@@ -88,6 +94,13 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
 
     public Task<PayrollSettingsDto> RestoreTimeOffTypeAsync(Guid id) =>
         ChangeAsync(s => s.RestoreTimeOffType(id));
+
+    /// <summary>Refuses a damaged logo when it is chosen, because it could not be put on a report.</summary>
+    private void EnsureReadable(byte[]? logo)
+    {
+        if (logo is not null && !images.IsReadable(logo))
+            throw new DomainException("The logo can't be read. Choose a different PNG or JPEG image, or remove the logo.");
+    }
 
     private static DateOnly? ScheduleAnchor(ScheduleInput schedule) =>
         schedule.Frequency == PayFrequency.BiWeekly ? schedule.BiWeeklyAnchor : null;

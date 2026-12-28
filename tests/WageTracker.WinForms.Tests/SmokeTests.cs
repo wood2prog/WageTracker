@@ -27,6 +27,9 @@ public sealed class SmokeTests : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "WageTrackerUiTests", Guid.NewGuid().ToString("N"));
     private readonly List<string> _messages = [];
 
+    /// <summary>Questions a test expects to be asked, which don't count as problems.</summary>
+    private Func<string, bool> _expected = _ => false;
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -132,6 +135,79 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public void Finalizing_shows_what_to_check_and_the_period_can_be_reopened()
+    {
+        using var services = BuildServices();
+        var lastWeek = WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous();
+        Wait(async () =>
+        {
+            await services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
+            return await services.GetRequiredService<EmployeeService>().CreateAsync(new EmployeeInput(
+                "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
+                EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10));
+        });
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var tabs = Find<TabControl>(form);
+            tabs.SelectedIndex = 2;
+            var page = tabs.TabPages[2];
+            var finalize = Find<Button>(page, b => b.Text.StartsWith("Finalize"));
+            var reopen = Find<Button>(page, b => b.Text.StartsWith("Reopen"));
+            PumpUntil(() => Grids(page)[0].Rows.Count == 1);
+            Find<Button>(page, b => b.Text.Contains("Previous period")).PerformClick();
+            PumpUntil(() => ((string?)Grids(page)[1].Rows[0].Cells[0].Value)?.StartsWith($"{lastWeek.Start:MMM d, yyyy}") == true);
+            Assert.False(reopen.Enabled);
+
+            _expected = text => text.StartsWith("Finalize the pay period") || text.StartsWith("The report was saved");
+            finalize.PerformClick();
+            PumpUntil(() => reopen.Enabled && _messages.Count == 2);
+            Assert.Contains("Ada Lovelace has no hours worked", _messages[0]);
+            Assert.False(finalize.Enabled);
+
+            // The reopen dialog is modal, so fill it in from the message loop.
+            using var timer = new System.Windows.Forms.Timer { Interval = 50 };
+            timer.Tick += (_, _) =>
+            {
+                if (WinFormsApp.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == "Reopen pay period") is not { } dialog)
+                    return;
+                timer.Stop();
+                Find<TextBox>(dialog).Text = "Forgot the hours";
+                Find<Button>(dialog, b => b.Text == "OK").PerformClick();
+            };
+            timer.Start();
+            reopen.PerformClick();
+            PumpUntil(() => finalize.Enabled);
+            Assert.False(reopen.Enabled);
+            form.Close();
+        });
+    }
+
+    [Fact]
+    public void Editing_an_employee_asks_when_a_pay_change_starts()
+    {
+        var starts = new PayStartsDto([new DateOnly(2027, 1, 3), new DateOnly(2026, 12, 27), new DateOnly(2026, 12, 20)], new DateOnly(2026, 12, 27));
+        var ada = new EmployeeDto(Guid.NewGuid(), "Ada", "Lovelace", "Ada Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
+            EmploymentType.FullTime, CompensationType.Hourly, 20m, true, 50m, 10, TimeRecording.Daily, null, new Dictionary<Guid, decimal>());
+        EmployeeInput? saved = null;
+
+        RunSta(() =>
+        {
+            using var form = new Employees.EmployeeForm(ada, starts, input => { saved = input; return Task.CompletedTask; });
+            form.Show();
+            var choice = Find<ComboBox>(form, c => c.Items.Count == 3);
+            Assert.Equal("Dec 27, 2026 (this pay period)", choice.Text);
+            choice.SelectedIndex = 0;
+            Find<Button>(form, b => b.Text == "OK").PerformClick();
+            PumpUntil(() => saved is not null);
+        });
+
+        Assert.Equal(new DateOnly(2027, 1, 3), saved!.PayStartsOn);
+    }
+
+    [Fact]
     public void Unexpected_errors_are_logged_and_expected_ones_are_not()
     {
         var log = new RecordingErrorLog();
@@ -187,7 +263,7 @@ public sealed class SmokeTests : IDisposable
             Ui.MessageBoxShow = (_, text, _, icon) =>
             {
                 // Information and Asterisk are the same value, so compare rather than print the name.
-                _messages.Add($"{(icon == MessageBoxIcon.Information ? "Information" : "Problem")}: {text}");
+                _messages.Add($"{(icon == MessageBoxIcon.Information || _expected(text) ? "Information" : "Problem")}: {text}");
                 return DialogResult.OK;
             };
             WinFormsApp.ThreadException += (_, e) => _messages.Add($"Unhandled: {e.Exception}");

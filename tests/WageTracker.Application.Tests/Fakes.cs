@@ -106,14 +106,36 @@ internal sealed class InMemoryRuns : IPayrollRunRepository
         Task.FromResult(Items.Where(r => r.IsLocked).MaxBy(r => r.Period.Start));
 
     public Task AddAsync(PayrollRun run) { Items.Add(run); return Task.CompletedTask; }
+
+    public List<PayrollReopening> Reopenings { get; } = [];
+
+    public Task ReopenAsync(PayrollRun run, PayrollReopening reopening)
+    {
+        Items.Remove(run);
+        Reopenings.Add(reopening);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<PayrollReopening>> ListReopeningsAsync(DateOnly periodStart) =>
+        Task.FromResult<IReadOnlyList<PayrollReopening>>(Reopenings.Where(r => r.PeriodStart == periodStart).ToList());
+}
+
+/// <summary>Treats an image whose last byte is 0xBA as damaged.</summary>
+internal sealed class FakeImageValidator : IImageValidator
+{
+    public bool IsReadable(byte[] image) => image[^1] != 0xBA;
 }
 
 internal sealed class RecordingReportWriter : IPayrollReportWriter
 {
     public List<PayrollReport> Written { get; } = [];
 
+    public Exception? Failure { get; set; }
+
     public Task<string> WriteAsync(PayrollReport report)
     {
+        if (Failure is not null)
+            throw Failure;
         Written.Add(report);
         return Task.FromResult($"report-{report.Run.Start:yyyy-MM-dd}.pdf");
     }
@@ -140,11 +162,11 @@ internal sealed class RecordingHoursReportWriter : IHoursReportWriter
 
 internal sealed class RecordingBackup : IDatabaseBackup
 {
-    public List<(DateTime Timestamp, int BackupsToKeep)> Calls { get; } = [];
+    public List<(DateTime Timestamp, int DaysToKeep)> Calls { get; } = [];
 
-    public Task<string?> BackupAsync(DateTime timestamp, int backupsToKeep)
+    public Task<string?> BackupAsync(DateTime timestamp, int daysToKeep)
     {
-        Calls.Add((timestamp, backupsToKeep));
+        Calls.Add((timestamp, daysToKeep));
         return Task.FromResult<string?>($"backup-{timestamp:yyyy-MM-dd}.db");
     }
 }
@@ -173,12 +195,12 @@ internal sealed class TestApp
 
     public BackupService BackupService => new(Settings, Backup, Clock);
 
-    public EmployeeService EmployeeService => new(Employees, TimeOff, Settings);
+    public EmployeeService EmployeeService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
     public TimeEntryService TimeEntryService => new(TimeEntries, WeeklyHours, Employees, Runs, Clock);
     public TimeOffService TimeOffService => new(TimeOff, Employees, Settings, Runs);
-    public SettingsService SettingsService => new(Settings, Runs);
+    public SettingsService SettingsService => new(Settings, Runs, new FakeImageValidator());
     public HolidayService HolidayService => new(Settings);
-    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Reports, Clock);
+    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Reports, BackupService, Clock);
 
     public PayrollSettings CurrentSettings => Settings.Current!;
 

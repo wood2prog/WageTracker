@@ -25,6 +25,14 @@ public sealed class SqliteConnectionFactory(StorageOptions options)
         return connection;
     }
 
+    /// <summary>
+    /// Where the database is copied before an upgrade changes it from schema <paramref name="version"/>. It is next to the
+    /// database, which is always writable, and is never pruned.
+    /// </summary>
+    internal string UpgradeCopyPath(int version) => Path.Combine(
+        Path.GetDirectoryName(options.DatabasePath) ?? "",
+        $"{Path.GetFileNameWithoutExtension(options.DatabasePath)} before upgrade from version {version}.db");
+
     private void EnsureMigrated(SqliteConnection connection)
     {
         lock (_migrationLock)
@@ -36,6 +44,9 @@ public sealed class SqliteConnectionFactory(StorageOptions options)
             if (version > Schema.Migrations.Length)
                 throw new InvalidOperationException(
                     $"The database was created by a newer version of WageTracker (schema {version}).");
+
+            if (version > 0 && version < Schema.Migrations.Length)
+                DatabaseCopy.Create(connection, UpgradeCopyPath(version));
 
             for (var i = version; i < Schema.Migrations.Length; i++)
             {

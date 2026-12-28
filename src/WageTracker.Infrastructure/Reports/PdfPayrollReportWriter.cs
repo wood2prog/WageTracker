@@ -18,10 +18,13 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
         Task.FromResult(PdfLayout.Write(options, "Payroll", report, "Payroll Report", content =>
         {
             content.Spacing(18);
+            if (report.CorrectionNumber > 0)
+                content.Item().Text($"Correction {report.CorrectionNumber}: this replaces the report sent earlier for this pay period.")
+                    .Bold().FontColor(Colors.Red.Darken2);
             foreach (var statement in report.Run.Statements)
                 content.Item().ShowEntire().Element(e => EmployeeSection(e, statement));
             content.Item().ShowEntire().Element(e => Totals(e, report.Run));
-        }));
+        }, suffix: report.CorrectionNumber > 0 ? $" correction {report.CorrectionNumber}" : ""));
 
     private static void EmployeeSection(IContainer container, PayStatementDto s) => container.Column(section =>
     {
