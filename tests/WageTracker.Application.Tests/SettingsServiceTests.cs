@@ -68,10 +68,10 @@ public class SettingsServiceTests
         await app.BackupService.BackupAsync();
         await app.PreferencesService.SaveAsync(new AppPreferences(5));
 
-        var path = await app.BackupService.BackupAsync();
+        var result = await app.BackupService.BackupAsync();
 
-        Assert.Equal("backup-2026-09-29.db", path);
-        Assert.Equal([AppPreferences.DefaultBackupDays, 5], app.Backup.Calls.Select(c => c.DaysToKeep));
+        Assert.Equal("backup-2026-09-29.db", result.Path);
+        Assert.Equal([AppPreferences.DefaultBackupDays, 5], app.Backup.Calls.Select(c => c.Preferences.BackupDays));
     }
 
     [Theory]

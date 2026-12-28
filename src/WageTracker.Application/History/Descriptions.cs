@@ -54,7 +54,12 @@ internal static class Descriptions
         [new("Company name", c.Name), new("Company logo", c.Logo is { } logo ? $"An image, {Fingerprint(logo)}" : null)];
 
     public static IReadOnlyList<Part> Parts(AppPreferences p) =>
-        [new("Days of backups to keep", p.BackupDays.ToString(CultureInfo.CurrentCulture))];
+    [
+        new("Days of backups to keep", p.BackupDays.ToString(CultureInfo.CurrentCulture)),
+        new("Backups folder", p.BackupsFolder ?? "The usual one"),
+        new("Second backups folder", p.SecondBackupsFolder),
+        new("Password asked for after", p.LockAfterMinutes == 0 ? "Never" : $"{p.LockAfterMinutes} minutes without use"),
+    ];
 
     public static string Text(TimeEntry e) =>
         $"{Date(DateOnly.FromDateTime(e.Start))}, {Time(e.Start)} to {Time(e.End)}"

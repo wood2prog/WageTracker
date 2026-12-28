@@ -1,6 +1,7 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Settings;
+using WageTracker.WinForms.Restoring;
 using WageTracker.WinForms.Common;
 using WageTracker.WinForms.Employees;
 using WageTracker.WinForms.Home;
@@ -15,31 +16,30 @@ namespace WageTracker.WinForms.Setup;
 internal sealed class SetupForm : AppForm
 {
     private readonly SettingsService _settings;
-    private readonly HolidayService _holidays;
+    private readonly Func<SettingsForm> _openSettings;
+    private readonly BackupService _backups;
     private readonly EmployeeService _employees;
-    private readonly PreferencesService _preferences;
-    private readonly IClock _clock;
     private readonly PathBar _path;
     private readonly ScheduleStep _schedule;
     private readonly PaydayStep _payday;
     private readonly HolidaysStep _holidayChoice;
     private readonly PeopleStep _people = new();
     private readonly StepPage[] _steps;
+    private readonly FlowLayoutPanel _start;
     private bool _saving;
     private bool _saved;
 
     public SetupForm(
-        SettingsService settings, HolidayService holidays, EmployeeService employees, PreferencesService preferences, IClock clock)
+        SettingsService settings, EmployeeService employees, BackupService backups, Func<SettingsForm> openSettings, IClock clock)
     {
         _settings = settings;
-        _holidays = holidays;
+        _backups = backups;
+        _openSettings = openSettings;
         _employees = employees;
-        _preferences = preferences;
-        _clock = clock;
 
         Text = "Welcome to WageTracker";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 540);
+        ClientSize = new Size(760, 600);
         MinimumSize = new Size(700, 500);
         Padding = new Padding(16, 8, 16, 14);
         BackColor = SystemColors.Window;
@@ -60,7 +60,17 @@ internal sealed class SetupForm : AppForm
         _people.Finish += Close;
 
         _path = new PathBar(["How often you pay", "Payday", "Holidays", "People"], GoTo);
+        _start = Build.Bar(
+            new Label
+            {
+                AutoSize = true, MaximumSize = new Size(700, 0), ForeColor = Theme.Muted, Margin = new Padding(3, 3, 3, 6),
+                Text = $"What you enter is saved for the Windows account {Environment.UserName} on this computer. Anyone who signs in to " +
+                    "Windows with another account gets their own empty WageTracker, so do payroll from this one.",
+            },
+            Build.Button("I have a backup to restore...", OnRestore));
+        _start.Dock = DockStyle.Bottom;
         Controls.AddRange(_steps);
+        Controls.Add(_start);
         Controls.Add(_path);
         GoTo(0);
     }
@@ -81,6 +91,7 @@ internal sealed class SetupForm : AppForm
             _payday.Show(_schedule.Schedule);
         for (var i = 0; i < _steps.Length; i++)
             _steps[i].Visible = i == step;
+        _start.Visible = step == 0;
         _path.Show(
             i => i < step ? StepState.Done : i == step ? StepState.Now : StepState.Ahead,
             i => i <= step && (!_saved || i == step));
@@ -105,9 +116,18 @@ internal sealed class SetupForm : AppForm
             await Ui.RunAsync(this, async () => _people.Show((await _employees.ListAsync()).Select(p => p.FullName).ToList()));
     }
 
+    private void OnRestore(object? sender, EventArgs e)
+    {
+        using var form = new RestoreForm(_backups);
+        if (form.ShowDialog(this) != DialogResult.OK)
+            return;
+        _saved = true;
+        Close();
+    }
+
     private void OnMoreOptions()
     {
-        using var form = new SettingsForm(_settings, _holidays, _preferences, _clock);
+        using var form = _openSettings();
         form.ShowDialog(this);
     }
 }

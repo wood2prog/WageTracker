@@ -37,6 +37,8 @@ internal sealed class TimeForm : AppForm
         if (e.Cancel || _isDone)
             return;
         var commit = _view.CommitAsync();
+        if (e.CloseReason == CloseReason.ApplicationExitCall)
+            return; // closed from the lock screen, where staying open isn't possible
         if (commit.IsCompleted)
         {
             e.Cancel = !await commit;

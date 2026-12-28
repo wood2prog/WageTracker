@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddTransient<HolidayService>();
         services.AddTransient<HistoryService>();
         services.AddTransient<BackupService>();
+        services.AddTransient<SecurityService>();
         services.AddTransient<PayrollService>();
         services.AddTransient<ReportService>();
 

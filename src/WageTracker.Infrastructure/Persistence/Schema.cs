@@ -288,5 +288,12 @@ internal static class Schema
         CREATE TRIGGER change_log_no_delete BEFORE DELETE ON change_log
         BEGIN SELECT RAISE(ABORT, 'The change history cannot be edited.'); END;
         """,
+
+        """
+        ALTER TABLE app_preferences ADD COLUMN backups_folder TEXT NULL;
+        ALTER TABLE app_preferences ADD COLUMN second_backups_folder TEXT NULL;
+        ALTER TABLE app_preferences ADD COLUMN lock_after_minutes INTEGER NOT NULL DEFAULT 15;
+        ALTER TABLE app_preferences ADD COLUMN password_declined INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 }

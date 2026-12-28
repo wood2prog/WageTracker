@@ -23,6 +23,7 @@ internal abstract class DialogForm : AppForm
 {
     private readonly TableLayoutPanel _fields;
     private readonly Button _ok;
+    private readonly Button _cancel;
 
     protected DialogForm(string title)
     {
@@ -41,7 +42,7 @@ internal abstract class DialogForm : AppForm
 
         _ok = new Button { Text = "OK", AutoSize = true, MinimumSize = new Size(88, 0) };
         _ok.Click += OnOk;
-        var cancel = new Button { Text = "Cancel", AutoSize = true, MinimumSize = new Size(88, 0), DialogResult = DialogResult.Cancel };
+        _cancel = new Button { Text = "Cancel", AutoSize = true, MinimumSize = new Size(88, 0), DialogResult = DialogResult.Cancel };
         var buttons = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -49,7 +50,7 @@ internal abstract class DialogForm : AppForm
             FlowDirection = FlowDirection.RightToLeft,
             Padding = new Padding(0, 12, 0, 0),
         };
-        buttons.Controls.AddRange([cancel, _ok]);
+        buttons.Controls.AddRange([_cancel, _ok]);
 
         var root = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Location = new Point(12, 12) };
         root.Controls.Add(_fields);
@@ -57,8 +58,13 @@ internal abstract class DialogForm : AppForm
         Controls.Add(root);
 
         AcceptButton = _ok;
-        CancelButton = cancel;
+        CancelButton = _cancel;
     }
+
+    /// <summary>Gives the buttons other names than OK and Cancel.</summary>
+    protected void NameButtons(string ok, string cancel) => (_ok.Text, _cancel.Text) = (ok, cancel);
+
+    protected void HideCancel() => _cancel.Visible = false;
 
     /// <summary>Adds a labeled field on its own row.</summary>
     protected T Field<T>(string label, T control) where T : Control

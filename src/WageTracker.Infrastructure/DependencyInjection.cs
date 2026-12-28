@@ -10,7 +10,8 @@ namespace WageTracker.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers the SQLite repositories, the database backup, the PDF report writers, and the error log. The database is created and migrated
+    /// Registers the SQLite repositories, the database's backup, restore, and
+    /// encryption, the PDF report writers, and the error log. The database is created and migrated
     /// the first time it is opened.
     /// </summary>
     public static IServiceCollection AddWageTrackerInfrastructure(this IServiceCollection services, Action<StorageOptions>? configure = null)
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.AddSingleton<ITableReportWriter, PdfTableReportWriter>();
         services.AddSingleton<IImageValidator, ImageValidator>();
         services.AddSingleton<IDatabaseBackup, SqliteDatabaseBackup>();
+        services.AddSingleton<IDatabaseRestore, SqliteDatabaseRestore>();
+        services.AddSingleton<IDatabaseProtection, SqliteDatabaseProtection>();
         services.AddSingleton<IErrorLog, FileErrorLog>();
         return services;
     }

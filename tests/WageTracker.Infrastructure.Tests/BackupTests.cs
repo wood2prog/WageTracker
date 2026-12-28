@@ -15,6 +15,9 @@ public sealed class BackupTests : IDisposable
 
     private SqliteDatabaseBackup Backup => new(_db.Options, _db.Factory);
 
+    private async Task<string?> BackUpAsync(DateTime timestamp, int daysToKeep) =>
+        (await Backup.BackupAsync(timestamp, new AppPreferences(daysToKeep))).Path;
+
     private async Task SaveCompanyAsync(string companyName)
     {
         await new SqliteCompanyProfileRepository(_db.Factory).SaveAsync(new CompanyProfile(companyName, null));
@@ -22,14 +25,14 @@ public sealed class BackupTests : IDisposable
 
     [Fact]
     public async Task Nothing_to_back_up_before_the_database_exists() =>
-        Assert.Null(await Backup.BackupAsync(Timestamp, 10));
+        Assert.Null(await BackUpAsync(Timestamp, 10));
 
     [Fact]
     public async Task A_backup_is_a_dated_working_copy_of_the_database()
     {
         await SaveCompanyAsync("Acme Tools");
 
-        var path = await Backup.BackupAsync(Timestamp, 10);
+        var path = await BackUpAsync(Timestamp, 10);
 
         Assert.Equal(Path.Combine(_db.Options.BackupsFolder, "WageTracker 2026-09-29 17-30-05.db"), path);
         var restored = new SqliteConnectionFactory(new StorageOptions { DatabasePath = path! });
@@ -67,10 +70,10 @@ public sealed class BackupTests : IDisposable
     {
         await SaveCompanyAsync("Acme Tools");
 
-        var first = await Backup.BackupAsync(Timestamp, 10);
-        var second = await Backup.BackupAsync(Timestamp.AddDays(1), 10);
+        var first = await BackUpAsync(Timestamp, 10);
+        var second = await BackUpAsync(Timestamp.AddDays(1), 10);
         await SaveCompanyAsync("Acme Hardware");
-        var third = await Backup.BackupAsync(Timestamp.AddDays(2), 10);
+        var third = await BackUpAsync(Timestamp.AddDays(2), 10);
 
         Assert.Equal(first, second);
         Assert.NotEqual(first, third);
@@ -90,7 +93,7 @@ public sealed class BackupTests : IDisposable
                 """;
             command.ExecuteNonQuery();
         }
-        var good = await Backup.BackupAsync(Timestamp, 1);
+        var good = await BackUpAsync(Timestamp, 1);
         SqliteConnection.ClearAllPools();
         using (var file = File.OpenWrite(_db.Options.DatabasePath))
         {
@@ -98,7 +101,7 @@ public sealed class BackupTests : IDisposable
             file.Write(Enumerable.Repeat((byte)0xFF, 4096 * 4).ToArray());
         }
 
-        await Assert.ThrowsAnyAsync<Exception>(() => Backup.BackupAsync(Timestamp.AddDays(40), 1));
+        await Assert.ThrowsAnyAsync<Exception>(() => BackUpAsync(Timestamp.AddDays(40), 1));
 
         Assert.Equal([good!], Directory.GetFiles(_db.Options.BackupsFolder));
     }
@@ -134,7 +137,7 @@ public sealed class BackupTests : IDisposable
     private async Task ChangeAndBackUpAsync(DateTime timestamp, int daysToKeep)
     {
         await SaveCompanyAsync($"Acme {timestamp:s}");
-        await Backup.BackupAsync(timestamp, daysToKeep);
+        await BackUpAsync(timestamp, daysToKeep);
     }
 
     private List<string> BackupDates() =>
@@ -156,6 +159,35 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
+    public async Task Backups_go_to_the_chosen_folder_with_a_second_copy()
+    {
+        await SaveCompanyAsync("Acme Tools");
+        var preferences = new AppPreferences(10, Path.Combine(_db.Folder, "Chosen"), Path.Combine(_db.Folder, "Second"));
+
+        var result = await Backup.BackupAsync(Timestamp, preferences);
+        await Backup.BackupAsync(Timestamp.AddDays(1), preferences); // unchanged
+
+        Assert.Null(result.Warning);
+        Assert.Equal(Path.Combine(preferences.BackupsFolder!, "WageTracker 2026-09-29 17-30-05.db"), result.Path);
+        Assert.Equal(["WageTracker 2026-09-29 17-30-05.db"], Directory.GetFiles(preferences.SecondBackupsFolder!).Select(Path.GetFileName));
+        Assert.False(Directory.Exists(_db.Options.BackupsFolder));
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_not_there_falls_back_to_the_usual_one_with_a_warning()
+    {
+        await SaveCompanyAsync("Acme Tools");
+        var notAFolder = Path.Combine(_db.Folder, "file.txt");
+        File.WriteAllText(notAFolder, "");
+
+        var result = await Backup.BackupAsync(Timestamp, new AppPreferences(10, Path.Combine(notAFolder, "a"), Path.Combine(notAFolder, "b")));
+
+        Assert.Equal(_db.Options.BackupsFolder, Path.GetDirectoryName(result.Path));
+        Assert.Contains("isn't available", result.Warning);
+        Assert.Contains("second backup copy", result.Warning);
+    }
+
+    [Fact]
     public async Task Company_details_and_preferences_round_trip()
     {
         var company = new SqliteCompanyProfileRepository(_db.Factory);
@@ -164,12 +196,13 @@ public sealed class BackupTests : IDisposable
         Assert.Equal(AppPreferences.Default, await preferences.GetAsync());
 
         await company.SaveAsync(new CompanyProfile("Acme Tools", TempDatabase.Png));
-        await preferences.SaveAsync(new AppPreferences(30));
+        var changed = new AppPreferences(30, @"E:\Backups", @"F:\More", 5, true);
+        await preferences.SaveAsync(changed);
 
         var loaded = await company.GetAsync();
         Assert.Equal("Acme Tools", loaded.Name);
         Assert.Equal(TempDatabase.Png, loaded.Logo);
-        Assert.Equal(new AppPreferences(30), await preferences.GetAsync());
+        Assert.Equal(changed, await preferences.GetAsync());
     }
 
     [Fact]

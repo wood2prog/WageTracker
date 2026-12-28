@@ -6,7 +6,7 @@ namespace WageTracker.WinForms.Settings;
 
 /// <summary>
 /// The settings window. The General and Backups tabs are edited and then saved as a whole; changes on the Time-off types and
-/// Holidays tabs are saved as they are made.
+/// Holidays, and Security tabs are saved as they are made.
 /// </summary>
 internal sealed class SettingsForm : AppForm
 {
@@ -14,13 +14,16 @@ internal sealed class SettingsForm : AppForm
     private readonly TimeOffTypesPage _types;
     private readonly HolidaysPage _holidays;
     private readonly BackupsPage _backups;
+    private readonly SecurityPage _security;
 
-    public SettingsForm(SettingsService settings, HolidayService holidays, PreferencesService preferences, IClock clock)
+    public SettingsForm(
+        SettingsService settings, HolidayService holidays, PreferencesService preferences, BackupService backups, SecurityService security, IClock clock)
     {
         _general = new GeneralSettingsPage(settings, clock);
         _types = new TimeOffTypesPage(settings);
         _holidays = new HolidaysPage(holidays, clock);
-        _backups = new BackupsPage(preferences);
+        _backups = new BackupsPage(preferences, backups);
+        _security = new SecurityPage(security, preferences);
 
         Text = "Settings";
         Size = new Size(760, 640);
@@ -29,7 +32,8 @@ internal sealed class SettingsForm : AppForm
         ShowInTaskbar = false;
 
         var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(12, 4) };
-        tabs.TabPages.AddRange([Tab("General", _general), Tab("Time-off types", _types), Tab("Holidays", _holidays), Tab("Backups", _backups)]);
+        tabs.TabPages.AddRange([Tab("General", _general), Tab("Time-off types", _types), Tab("Holidays", _holidays),
+            Tab("Backups", _backups), Tab("Security", _security)]);
 
         var close = Build.Button("Close", (_, _) => Close());
         var bottom = Build.Bar(close);
@@ -50,6 +54,7 @@ internal sealed class SettingsForm : AppForm
             await _types.ReloadAsync();
             await _holidays.ReloadAsync();
             await _backups.ReloadAsync();
+            await _security.ReloadAsync();
         });
     }
 
@@ -57,7 +62,7 @@ internal sealed class SettingsForm : AppForm
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (e.Cancel || (!_general.IsChanged && !_backups.IsChanged))
+        if (e.Cancel || e.CloseReason == CloseReason.ApplicationExitCall || (!_general.IsChanged && !_backups.IsChanged))
             return;
 
         var answer = Ui.AskYesNoCancel(this, "Save your changes to the settings?");

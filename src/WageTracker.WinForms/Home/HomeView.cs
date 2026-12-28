@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Payroll;
+using WageTracker.Application.Settings;
 using WageTracker.Application.TimeTracking;
 using WageTracker.WinForms.Common;
 using WageTracker.WinForms.Employees;
 using WageTracker.WinForms.Payroll;
+using WageTracker.WinForms.Security;
 
 namespace WageTracker.WinForms.Home;
 
@@ -16,6 +18,10 @@ internal sealed class HomeView : UserControl, IView
     private readonly PayrollService _payroll;
     private readonly EmployeeService _employees;
 
+    private readonly SecurityService _security;
+    private readonly PreferencesService _preferences;
+
+    private readonly FlowLayoutPanel _offerPassword;
     private readonly Label _period = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly Label _payday = new() { AutoSize = true, Dock = DockStyle.Top, ForeColor = Theme.Muted, Padding = new Padding(2, 0, 0, 6) };
     private readonly FlowLayoutPanel _unsent;
@@ -32,10 +38,13 @@ internal sealed class HomeView : UserControl, IView
     private DateOnly? _startWith;
     private bool _sendLater;
 
-    public HomeView(PayrollService payroll, EmployeeService employees, TimeEntryService timeEntries, TeamHoursService team)
+    public HomeView(PayrollService payroll, EmployeeService employees, TimeEntryService timeEntries, TeamHoursService team,
+        SecurityService security, PreferencesService preferences)
     {
         _payroll = payroll;
         _employees = employees;
+        _security = security;
+        _preferences = preferences;
         Font = new Font("Segoe UI", 10f);
         BackColor = SystemColors.Window;
         Padding = new Padding(20, 12, 20, 14);
@@ -43,6 +52,12 @@ internal sealed class HomeView : UserControl, IView
 
         _unsent = Build.Bar(_unsentText, Build.Button("Send it now", async (_, _) => { _sendLater = false; await OpenNextStepAsync(); }));
         _unsent.BackColor = Theme.Question;
+        _offerPassword = Build.Bar(
+            Build.Text("Anyone who uses this Windows account can open WageTracker and see everyone's pay."),
+            Build.Button("Add a password...", OnAddPassword),
+            Build.Button("Not now", OnDeclinePassword));
+        _offerPassword.BackColor = Theme.Question;
+        _offerPassword.Visible = false;
         _path = new PathBar(["Enter hours", "Check and fix", "Approve", "Send to accountant"], async step => await GoAsync((PathStep)step));
         _hours = new HoursStep(timeEntries, team);
 
@@ -73,7 +88,7 @@ internal sealed class HomeView : UserControl, IView
             page.Visible = false;
 
         // Docked controls are laid out last-added first.
-        Controls.AddRange([pages, _path, _payday, _period, _unsent]);
+        Controls.AddRange([pages, _path, _payday, _period, _unsent, _offerPassword]);
     }
 
     /// <summary>The user wants the list of employees.</summary>
@@ -88,10 +103,23 @@ internal sealed class HomeView : UserControl, IView
     {
         var before = _state?.Run;
         var step = _step;
+        _offerPassword.Visible = !_security.IsProtected && !(await _preferences.GetAsync()).PasswordDeclined;
         await LoadAsync();
         await ShowAsync(before is not null && before.Start == _state!.Run.Start && before.IsLocked == _state.Run.IsLocked && CanOpen(step)
             ? step
             : NextStep());
+    }
+
+    private void OnAddPassword(object? sender, EventArgs e)
+    {
+        if (AddPassword.Run(this, _security))
+            _offerPassword.Visible = false;
+    }
+
+    private async void OnDeclinePassword(object? sender, EventArgs e)
+    {
+        if (await Ui.RunAsync(this, async () => await _preferences.SaveAsync(await _preferences.GetAsync() with { PasswordDeclined = true })))
+            _offerPassword.Visible = false;
     }
 
     /// <summary>Saves hours that are still being typed.</summary>

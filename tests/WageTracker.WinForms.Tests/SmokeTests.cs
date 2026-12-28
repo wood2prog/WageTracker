@@ -45,7 +45,7 @@ public sealed class SmokeTests : IDisposable
 
         RunSta(() =>
         {
-            using var form = ActivatorUtilities.CreateInstance<SetupForm>(services);
+            using var form = services.GetRequiredService<SetupForm>();
             form.Show();
 
             var schedule = Page<ScheduleStep>(form);
@@ -75,7 +75,7 @@ public sealed class SmokeTests : IDisposable
 
             WithDialog("Settings", dialog =>
             {
-                Assert.Equal(["General", "Time-off types", "Holidays", "Backups"], Find<TabControl>(dialog).TabPages.Cast<TabPage>().Select(p => p.Text));
+                Assert.Equal(["General", "Time-off types", "Holidays", "Backups", "Security"], Find<TabControl>(dialog).TabPages.Cast<TabPage>().Select(p => p.Text));
                 PumpUntil(() => Find<NumericUpDown>(dialog).Value == 15);
                 dialog.Close();
             }, () => Click(people, "More options..."));
@@ -108,7 +108,7 @@ public sealed class SmokeTests : IDisposable
 
         RunSta(() =>
         {
-            using var form = ActivatorUtilities.CreateInstance<SetupForm>(services);
+            using var form = services.GetRequiredService<SetupForm>();
             form.Show();
             PumpUntil(() => form.Visible);
             _expected = text => text.StartsWith("Setup isn't finished");
@@ -486,6 +486,98 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public void A_password_is_added_from_the_home_screen_and_asked_for_after_a_while()
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+        const string password = "correct horse battery";
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var home = Page<Home.HomeView>(form);
+            PumpUntil(() => HasButton(home, "Add a password..."));
+
+            using var code = OnDialog("Your recovery code", shown =>
+            {
+                Find<CheckBox>(shown).Checked = true;
+                Click(shown, "OK");
+            });
+            WithDialog("Add a password", dialog =>
+            {
+                foreach (var box in Descendants(dialog).OfType<TextBox>())
+                    box.Text = password;
+                Click(dialog, "OK");
+            }, () => Click(home, "Add a password..."));
+            PumpUntil(() => !HasButton(home, "Add a password..."));
+            Assert.True(services.GetRequiredService<SecurityService>().IsProtected);
+
+            using var idle = new Security.IdleLock(services.GetRequiredService<SecurityService>()) { Minutes = 15 };
+            idle.LockIfIdle(Environment.TickCount64 + 14 * 60_000); // not yet
+            _expected = text => text.StartsWith("That isn't the password");
+            WithDialog("Unlock WageTracker", dialog =>
+            {
+                Assert.Equal(0, form.Opacity);
+                Find<TextBox>(dialog).Text = "wrong";
+                Click(dialog, "Unlock");
+                PumpUntil(() => _messages.Count == 1);
+                Assert.True(dialog.Visible);
+                PumpUntil(() => Find<Button>(dialog, b => b.Text == "Unlock").Enabled);
+                Find<TextBox>(dialog).Text = password;
+                Click(dialog, "Unlock");
+            }, () => idle.LockIfIdle(Environment.TickCount64 + 15 * 60_000));
+            Assert.Equal(1, form.Opacity);
+            form.Close();
+        });
+    }
+
+    [Fact]
+    public void A_backup_is_restored_from_the_menu()
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+        Wait(services.GetRequiredService<BackupService>().BackupAsync);
+        var employees = services.GetRequiredService<EmployeeService>();
+        var ada = Wait(employees.ListAsync).Single();
+        Wait(async () => { await employees.DeleteAsync(ada.Id); return true; });
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            PumpUntil(() => Page<Home.HoursStep>(form).Visible);
+            _expected = text => text.StartsWith("Replace everything in WageTracker");
+            WithDialog("Restore from a backup", dialog =>
+            {
+                PumpUntil(() => Grids(dialog)[0].Rows.Count == 1 && Find<Button>(dialog, b => b.Text == "Restore this one").Enabled);
+                Click(dialog, "Restore this one");
+            }, () => ((ToolStripMenuItem)form.MainMenuStrip!.Items[0]).DropDownItems.Cast<ToolStripItem>()
+                .First(i => i.Text == "Restore &from a backup...").PerformClick());
+            PumpUntil(() => !form.Visible);
+            Assert.True(form.WasRestored);
+        });
+
+        Assert.Equal("Ada Lovelace", Assert.Single(Wait(employees.ListAsync)).FullName);
+    }
+
+    [Fact]
+    public void Only_one_copy_opens_a_database()
+    {
+        var path = Path.Combine(_folder, "one.db");
+
+        using (var first = SingleInstance.TryStart(path))
+        {
+            Assert.NotNull(first);
+            Assert.Null(SingleInstance.TryStart(path.ToUpperInvariant()));
+            using var other = SingleInstance.TryStart(Path.Combine(_folder, "two.db"));
+            Assert.NotNull(other);
+        }
+        using var again = SingleInstance.TryStart(path);
+        Assert.NotNull(again);
+    }
+
+    [Fact]
     public void Unexpected_errors_are_logged_and_expected_ones_are_not()
     {
         var log = new RecordingErrorLog();
@@ -528,7 +620,7 @@ public sealed class SmokeTests : IDisposable
             o.BackupsFolder = Path.Combine(_folder, "Backups");
             o.LogsFolder = Path.Combine(_folder, "Logs");
         })
-        .AddTransient<MainForm>()
+        .AddWageTrackerForms()
         .BuildServiceProvider();
 
     private static WorkWeek LastWeek => WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous();
@@ -612,6 +704,21 @@ public sealed class SmokeTests : IDisposable
         if (failure is not null)
             ExceptionDispatchInfo.Throw(failure);
         Assert.True(used, $"\"{title}\" didn't open.");
+    }
+
+    /// <summary>Works a dialog that opens on its own later. Dispose the result to stop waiting for it.</summary>
+    private static System.Windows.Forms.Timer OnDialog(string title, Action<Form> use)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            if (WinFormsApp.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == title) is not { } dialog)
+                return;
+            timer.Stop();
+            use(dialog);
+        };
+        timer.Start();
+        return timer;
     }
 
     /// <summary>Runs <paramref name="test"/> on a UI thread, recording message boxes and unhandled errors.</summary>

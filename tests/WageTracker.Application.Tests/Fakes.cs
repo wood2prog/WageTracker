@@ -1,6 +1,7 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Payroll;
+using WageTracker.Application.History;
 using WageTracker.Application.Reports;
 using WageTracker.Application.Settings;
 using WageTracker.Application.TimeOff;
@@ -201,13 +202,66 @@ internal sealed class InMemoryPreferences : IAppPreferencesRepository
 
 internal sealed class RecordingBackup : IDatabaseBackup
 {
-    public List<(DateTime Timestamp, int DaysToKeep)> Calls { get; } = [];
+    public List<(DateTime Timestamp, AppPreferences Preferences)> Calls { get; } = [];
 
-    public Task<string?> BackupAsync(DateTime timestamp, int daysToKeep)
+    public Task<BackupResult> BackupAsync(DateTime timestamp, AppPreferences preferences)
     {
-        Calls.Add((timestamp, daysToKeep));
-        return Task.FromResult<string?>($"backup-{timestamp:yyyy-MM-dd}.db");
+        Calls.Add((timestamp, preferences));
+        return Task.FromResult(new BackupResult($"backup-{timestamp:yyyy-MM-dd}.db"));
     }
+
+    public string FolderFor(AppPreferences preferences) => preferences.BackupsFolder ?? "Backups";
+}
+
+internal sealed class RecordingChangeLog : IChangeLog
+{
+    public List<ChangeEntry> Changes { get; } = [];
+
+    public Task AddAsync(IReadOnlyList<ChangeEntry> changes) { Changes.AddRange(changes); return Task.CompletedTask; }
+
+    public Task<IReadOnlyList<ChangeEntry>> ListAsync(string text, int limit) => Task.FromResult<IReadOnlyList<ChangeEntry>>(Changes);
+}
+
+internal sealed class FakeUser : ICurrentUser
+{
+    public string Name => "Tester";
+}
+
+/// <summary>Records the last backup restored. No backup needs a password.</summary>
+internal sealed class FakeRestore : IDatabaseRestore
+{
+    public string? Restored { get; private set; }
+
+    public IReadOnlyList<BackupFileDto> List(AppPreferences preferences) => [];
+
+    public Task<bool> NeedsPasswordAsync(string path) => Task.FromResult(false);
+
+    public Task<string?> RestoreAsync(string path, string? secret, DateTime now)
+    {
+        Restored = path;
+        return Task.FromResult<string?>(null);
+    }
+}
+
+/// <summary>A password without a database behind it.</summary>
+internal sealed class FakeProtection : IDatabaseProtection
+{
+    public string? Password { get; private set; }
+
+    public bool IsProtected => Password is not null;
+
+    public bool IsUnlocked => true;
+
+    public Task<UnlockResult> UnlockAsync(string secret) => Task.FromResult(
+        secret == Password ? UnlockResult.Password : secret == "CODE" ? UnlockResult.RecoveryCode : UnlockResult.Wrong);
+
+    public Task<ProtectionResult> ProtectAsync(string password) { Password = password; return Task.FromResult(new ProtectionResult("CODE", [])); }
+
+    public Task ChangePasswordAsync(string password) { Password = password; return Task.CompletedTask; }
+
+    public Task<string> ReplaceRecoveryCodeAsync() => Task.FromResult("CODE");
+
+    public Task RemoveAsync() { Password = null; return Task.CompletedTask; }
 }
 
 /// <summary>All the services wired to in-memory repositories. Weekly schedule, payout on the 10th.</summary>
@@ -234,8 +288,14 @@ internal sealed class TestApp
     public InMemoryCheckAnswers CheckAnswers { get; } = new();
     public RecordingReportWriter Reports { get; } = new();
     public RecordingBackup Backup { get; } = new();
+    public FakeRestore Restore { get; } = new();
+    public FakeProtection Protection { get; } = new();
+    public RecordingChangeLog ChangeLog { get; } = new();
 
-    public BackupService BackupService => new(Preferences, Backup, Clock);
+    public ChangeRecorder Recorder => new(ChangeLog, new FakeUser(), Clock);
+    public SecurityService SecurityService => new(Protection, Recorder);
+
+    public BackupService BackupService => new(Preferences, Backup, Restore, Recorder, Clock);
 
     public EmployeeService EmployeeService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
     public TimeEntryService TimeEntryService => new(TimeEntries, WeeklyHours, Employees, TimeOff, Settings, Runs, Clock);
