@@ -33,6 +33,7 @@ internal sealed class TimeView : UserControl, IView
     private readonly DataGridView _daysOff;
 
     private WorkWeek _week = WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today));
+    private Guid? _startWith;
     private bool _loading;
 
     public TimeView(EmployeeService employees, TimeEntryService timeEntries, TimeOffService timeOff, SettingsService settings, HolidayService holidays)
@@ -98,12 +99,22 @@ internal sealed class TimeView : UserControl, IView
         Controls.Add(header);
     }
 
+    /// <summary>The employee and week to show when the view first loads.</summary>
+    public void StartWith(Guid employeeId, DateOnly date)
+    {
+        _startWith = employeeId;
+        _week = WorkWeek.Containing(date);
+        _loading = true;
+        _weekOf.SetDate(_week.Start);
+        _loading = false;
+    }
+
     private EmployeeDto? Employee => _employee.SelectedValue<EmployeeDto>();
 
     /// <summary>Reloads the employee list, keeping the selected employee, then the week.</summary>
     public async Task ReloadAsync()
     {
-        var selectedId = Employee?.Id;
+        var selectedId = Employee?.Id ?? _startWith;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var employees = await _employees.ListAsync();
 
@@ -143,7 +154,7 @@ internal sealed class TimeView : UserControl, IView
             _entries.Bind(Array.Empty<EntryRow>());
             _daysOff.Bind(Array.Empty<DayOffRow>());
             _summary.Text = $"Week of {Formats.Range(_week.Start, _week.End)}";
-            _details.Text = "Add an employee on the Employees tab to record time." + holidayText;
+            _details.Text = "Add an employee under People to record time." + holidayText;
             return;
         }
 

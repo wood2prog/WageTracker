@@ -222,5 +222,18 @@ internal static class Schema
             gross_pay    TEXT NOT NULL
         );
         """,
+
+        // Periods finalized before sending was tracked count as sent when they were finalized.
+        """
+        ALTER TABLE payroll_runs ADD COLUMN sent_at TEXT NULL;
+        UPDATE payroll_runs SET sent_at = COALESCE(locked_at, period_end || 'T00:00:00.0000000');
+
+        CREATE TABLE payroll_check_answers (
+            period_start TEXT NOT NULL,
+            check_key    TEXT NOT NULL,
+            answered_at  TEXT NOT NULL,
+            PRIMARY KEY (period_start, check_key)
+        );
+        """,
     ];
 }

@@ -21,6 +21,15 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
     public async Task<PayrollRun?> GetLatestLockedAsync() =>
         (await LoadAsync("WHERE status = 'Locked' ORDER BY period_start DESC LIMIT 1")).SingleOrDefault();
 
+    public async Task<PayrollRun?> GetOldestUnsentAsync() =>
+        (await LoadAsync("WHERE status = 'Locked' AND sent_at IS NULL ORDER BY period_start LIMIT 1")).SingleOrDefault();
+
+    public async Task SaveSentAsync(PayrollRun run)
+    {
+        await using var connection = await db.OpenAsync();
+        connection.Execute(null, "UPDATE payroll_runs SET sent_at = $sentAt WHERE id = $id", ("$sentAt", run.SentAt), ("$id", run.Id));
+    }
+
     public async Task AddAsync(PayrollRun run)
     {
         await using var connection = await db.OpenAsync();
@@ -28,12 +37,12 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
 
         connection.Execute(tx, """
             INSERT INTO payroll_runs (id, period_start, period_end, week_count, payout_date, status, locked_at,
-                company_name, company_logo)
-            VALUES ($id, $start, $end, $weeks, $payout, $status, $lockedAt, $companyName, $companyLogo)
+                company_name, company_logo, sent_at)
+            VALUES ($id, $start, $end, $weeks, $payout, $status, $lockedAt, $companyName, $companyLogo, $sentAt)
             """,
             ("$id", run.Id), ("$start", run.Period.Start), ("$end", run.Period.End), ("$weeks", run.Period.WeekCount),
             ("$payout", run.PayoutDate), ("$status", run.Status), ("$lockedAt", run.LockedAt),
-            ("$companyName", run.CompanyName), ("$companyLogo", run.CompanyLogo));
+            ("$companyName", run.CompanyName), ("$companyLogo", run.CompanyLogo), ("$sentAt", run.SentAt));
 
         foreach (var s in run.Statements)
         {
@@ -96,6 +105,7 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
             LockedAt = r.DateTimeOrNull("locked_at"),
             CompanyName = r.TextOrNull("company_name"),
             CompanyLogo = r.BlobOrNull("company_logo"),
+            SentAt = r.DateTimeOrNull("sent_at"),
         }, parameters);
 
         var result = new List<PayrollRun>();
@@ -103,7 +113,7 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         {
             var statements = await LoadStatementsAsync(connection, run.Id, run.Period, run.PayoutDate);
             result.Add(new PayrollRun(run.Id, run.Period, run.PayoutDate, run.Status, run.LockedAt,
-                run.CompanyName, run.CompanyLogo, statements));
+                run.CompanyName, run.CompanyLogo, statements, run.SentAt));
         }
         return result;
     }

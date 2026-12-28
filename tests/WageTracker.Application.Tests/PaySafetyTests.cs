@@ -131,9 +131,9 @@ public class PaySafetyTests
         await app.PayrollService.ReopenAsync(Sunday, "Look again");
         var first = await app.PayrollService.CheckAsync(Sunday);
 
-        Assert.Equal(["Ada Lovelace's pay is $0.00.", "Ada Lovelace has no hours worked in the week of Sep 13."], next);
-        Assert.Contains("Ada Lovelace worked 65 hours in the week of Sep 6.", first);
-        Assert.Contains(first, w => w.StartsWith("This is the first pay period"));
+        Assert.Equal(["Ada Lovelace's pay is $0.00.", "Ada Lovelace has no hours worked in the week of Sep 13."], next.Select(c => c.Message));
+        Assert.Contains("Ada Lovelace worked 65 hours in the week of Sep 6.", first.Select(c => c.Message));
+        Assert.Contains(first, c => c.Message.StartsWith("This is the first pay period"));
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public class PaySafetyTests
         await app.PayrollService.FinalizeAsync(new DateOnly(2026, 12, 20));
 
         Assert.Equal(["Grace Hopper will be paid $3,750.00 for 15 unused vacation days."],
-            await app.PayrollService.CheckAsync(new DateOnly(2026, 12, 31)));
+            (await app.PayrollService.CheckAsync(new DateOnly(2026, 12, 31))).Select(c => c.Message));
     }
 
     [Fact]

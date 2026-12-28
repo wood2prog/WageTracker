@@ -79,11 +79,28 @@ public interface IPayrollRunRepository
     /// <summary>The locked run with the latest period, or null if nothing is locked yet.</summary>
     Task<PayrollRun?> GetLatestLockedAsync();
 
+    /// <summary>The earliest locked run whose report hasn't been marked as sent, or null if there is none.</summary>
+    Task<PayrollRun?> GetOldestUnsentAsync();
+
     Task AddAsync(PayrollRun run);
+
+    /// <summary>Saves the run's <see cref="PayrollRun.SentAt"/>. Nothing else about a locked run changes.</summary>
+    Task SaveSentAsync(PayrollRun run);
 
     /// <summary>Removes the run, so its period is open again, and keeps the record of it.</summary>
     Task ReopenAsync(PayrollRun run, PayrollReopening reopening);
 
     /// <summary>The times the period starting <paramref name="periodStart"/> was reopened, oldest first.</summary>
     Task<IReadOnlyList<PayrollReopening>> ListReopeningsAsync(DateOnly periodStart);
+}
+
+/// <summary>The payroll checks the user has looked at and said are fine, by pay period and check key.</summary>
+public interface ICheckAnswerRepository
+{
+    Task<IReadOnlySet<string>> ListAsync(DateOnly periodStart);
+
+    /// <summary>Saves the answer. Answering the same check again changes nothing.</summary>
+    Task AddAsync(DateOnly periodStart, string checkKey, DateTime answeredAt);
+
+    Task RemoveAsync(DateOnly periodStart, string checkKey);
 }

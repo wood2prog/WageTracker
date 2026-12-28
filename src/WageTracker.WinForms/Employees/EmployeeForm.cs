@@ -25,8 +25,10 @@ internal sealed class EmployeeForm : DialogForm
 
     /// <param name="existing">The employee to edit, or null to add one.</param>
     /// <param name="payStarts">When a pay change can start. Needed only to edit.</param>
+    /// <param name="payChangeStart">The pay period start to suggest for a pay change, or null for the usual one.</param>
     /// <param name="save">Saves the input through the employee service.</param>
-    public EmployeeForm(EmployeeDto? existing, PayStartsDto? payStarts, Func<EmployeeInput, Task> save)
+    public EmployeeForm(EmployeeDto? existing, PayStartsDto? payStarts, Func<EmployeeInput, Task> save,
+        DateOnly? payChangeStart = null)
         : base(existing is null ? "Add employee" : $"Edit {existing.FullName}")
     {
         _save = save;
@@ -59,7 +61,7 @@ internal sealed class EmployeeForm : DialogForm
                 : s > payStarts.Default ? $"{Formats.ShortDate(s)} (next pay period)"
                 : s == existing?.HireDate ? $"{Formats.ShortDate(s)} (since hired)"
                 : Formats.ShortDate(s), s)));
-            _payStarts.Select(payStarts.Default);
+            _payStarts.Select(payChangeStart is { } start && payStarts.Starts.Contains(start) ? start : payStarts.Default);
             Field("Pay changes start", _payStarts);
             Note("If you change the employment, pay, or overtime above, the change applies from this day on. " +
                 "Hours worked before it keep the old pay.");

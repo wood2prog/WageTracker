@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Settings;
 using WageTracker.Domain.Employees;
@@ -35,8 +36,38 @@ internal sealed class EmployeesView : UserControl, IView
         Controls.Add(Build.Bar(
             Build.Button("Add employee...", OnAdd),
             Build.Button("Edit...", OnEdit),
+            Build.Button("Hours and days off...", OnTime),
             Build.Button("Time-off hours...", OnTimeOffHours),
             _showFormer));
+    }
+
+    /// <summary>Opens one person's shifts and days off for the week of a date.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public required Func<Guid, DateOnly, Task> OpenTime { get; init; }
+
+    /// <summary>Asks for a new employee and saves it.</summary>
+    /// <returns>The new employee's ID, or null if the user canceled.</returns>
+    public static Guid? Add(IWin32Window owner, EmployeeService employees)
+    {
+        Guid? added = null;
+        using var form = new EmployeeForm(null, null, async input => added = (await employees.CreateAsync(input)).Id);
+        return form.ShowDialog(owner) == DialogResult.OK ? added : null;
+    }
+
+    /// <param name="payChangeStart">The pay period start to suggest for a pay change, or null for the usual one.</param>
+    /// <returns>True if the employee was changed.</returns>
+    public static async Task<bool> EditAsync(Control owner, EmployeeService employees, Guid id, DateOnly? payChangeStart = null)
+    {
+        EmployeeDto? employee = null;
+        PayStartsDto? payStarts = null;
+        if (!await Ui.RunAsync(owner, async () =>
+            {
+                employee = await employees.GetAsync(id);
+                payStarts = await employees.ListPayStartsAsync(id);
+            }))
+            return false;
+        using var form = new EmployeeForm(employee, payStarts, input => employees.UpdateAsync(id, input), payChangeStart);
+        return form.ShowDialog(owner) == DialogResult.OK;
     }
 
     public Task ReloadAsync() => ReloadAsync(_grid.Selected<EmployeeRow>()?.Employee.Id);
@@ -57,22 +88,22 @@ internal sealed class EmployeesView : UserControl, IView
 
     private async void OnAdd(object? sender, EventArgs e)
     {
-        Guid? added = null;
-        using var form = new EmployeeForm(null, null, async input => added = (await _employees.CreateAsync(input)).Id);
-        if (form.ShowDialog(this) == DialogResult.OK)
+        if (Add(this, _employees) is { } added)
             await Ui.RunAsync(this, () => ReloadAsync(added));
     }
 
     private async void OnEdit(object? sender, EventArgs e)
     {
+        if (_grid.Selected<EmployeeRow>() is { } row && await EditAsync(this, _employees, row.Employee.Id))
+            await Ui.RunAsync(this, ReloadAsync);
+    }
+
+    private async void OnTime(object? sender, EventArgs e)
+    {
         if (_grid.Selected<EmployeeRow>() is not { } row)
             return;
-        PayStartsDto? payStarts = null;
-        if (!await Ui.RunAsync(this, async () => payStarts = await _employees.ListPayStartsAsync(row.Employee.Id)))
-            return;
-        using var form = new EmployeeForm(row.Employee, payStarts, input => _employees.UpdateAsync(row.Employee.Id, input));
-        if (form.ShowDialog(this) == DialogResult.OK)
-            await Ui.RunAsync(this, ReloadAsync);
+        await Ui.RunAsync(this, () => OpenTime(row.Employee.Id, DateOnly.FromDateTime(DateTime.Today)));
+        await Ui.RunAsync(this, ReloadAsync);
     }
 
     private async void OnTimeOffHours(object? sender, EventArgs e)

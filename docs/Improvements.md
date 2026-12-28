@@ -3,7 +3,8 @@
 Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
 2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
 
-**Suggested order:** 24–30 (guided path; its mockup is approved), 18–20 (security basics), 3 (CI), then the rest. 12–17 are done.
+**Suggested order:** 25–28 (the rest of the guided path), 31 (wording), 18–20 (security basics), 3 (CI), then the rest. 12–17, 24, 29, and 30
+are done.
 
 # Review of 2026-12-28
 
@@ -60,32 +61,39 @@ code or looking at the screens.
 
 ## Ease of use
 
-- [ ] **24. Add the guided path as the home screen.** Enter hours → Check and fix → Approve → Send. It opens on the oldest
+- [x] **24. Add the guided path as the home screen.** Enter hours → Check and fix → Approve → Send. It opens on the oldest
   unfinished period and shows the one next action. Mockup, approved by the owner on 2026-12-28: [guided-path.html](mockups/guided-path.html). The current tabs
   move behind People, Past pay periods, and Settings.
+  *Done 2026-12-28:* Built as in the mockup. The Time tab is now a window opened from a person or a week. Answers to checks are saved, and a check comes back if its figures change. Before anything is entered, payroll starts with the last ended period, and the current one is offered instead. The report isn't password protected yet (18), so the Send step doesn't say it is.
 - [ ] **25. First-time setup hides its own save button.** The window opens with only **Close** visible; **Save and continue** is
   below the scroll. *Fix:* use a short wizard: how often you pay, payday, holidays, first employee. Move overtime, logo, and
   backups to "More options" with their defaults.
 - [ ] **26. A new user lands on an empty table.** Nothing says to add an employee, and Edit and Add entry do nothing when
   there's no one to act on. *Fix:* show what to do on empty screens, and disable buttons that can't work.
+  *2026-12-28:* The home screen now asks a new user to add people. **Still open:** buttons under People that do nothing with no one selected.
 - [ ] **27. Entering hours is slow.** Weekly totals are one person at a time, and shifts are one dialog each. *Fix:* one grid
   for the whole team, plus "copy last week" and unpaid breaks.
+  *2026-12-28:* Weekly totals are typed in one grid for the team. **Still open:** a faster way to enter shifts, "copy last week", and unpaid breaks.
 - [ ] **28. Add entry's suggested times often fail.** It suggests 8:00–4:00 today, which is refused before 4 PM as in the
   future. After that day is saved, it suggests it again and is refused as an overlap. *Fix:* suggest the next empty day, and
   use one date with start and end times.
-- [ ] **29. The Payroll tab opens on a period that can't be finalized.** It shows the current one with Finalize enabled, and
+- [x] **29. The Payroll tab opens on a period that can't be finalized.** It shows the current one with Finalize enabled, and
   refuses only after the user confirms. *Fix:* open the next period due and say when it will be ready.
-- [ ] **30. There is no send step.** The app only saves a PDF. *Fix:* add "Start an email", "Show in folder", and "Mark as sent",
+  *Done 2026-12-28:* The home screen does this. Past pay periods opens on the latest finalized period, and Finalize is off until a period has ended.
+- [x] **30. There is no send step.** The app only saves a PDF. *Fix:* add "Start an email", "Show in folder", and "Mark as sent",
   and show periods that are finalized but not sent.
+  *Done 2026-12-28:* Periods finalized before this count as sent. A mail link can't carry an attachment, so the report's folder opens next to the email.
 - [ ] **31. The wording assumes payroll knowledge.** Finalize → Approve, Gross pay → Pay before taxes, Deferred OT → Overtime
   paid next time, Overtime premium 50% → Time and a half. Explain each amount with "Show the math". Write dates in messages
   as Dec 20, not 2026-12-20.
+  *2026-12-28:* The home screen uses the plain wording and explains each amount. **Still open:** Past pay periods, the settings, the employee dialog, the PDF, and the error messages. "Finalize" and "Approve" are the same thing under two names until then.
 - [ ] **32. The holiday calendar starts empty.** Full-time employees get no holiday pay until each one is built by hand.
   *Fix:* offer a checklist of common holidays in setup.
 - [ ] **33. Employee defaults cause mistakes.** Pay starts at $0.00 and saves that way. Hire date starts as today, so last
   week's hours are refused. There is no way to delete an employee added by mistake.
 - [ ] **34. Year-end vacation payout is a surprise.** The period with Dec 31 adds every unused vacation day to gross pay with no
   notice. *Fix:* explain it in the check step, and make it a setting, since many companies carry days over.
+  *2026-12-28:* The check step explains it. **Still open:** the setting.
 - [ ] **35. Restoring a backup means renaming files by hand.** *Fix:* add Restore from backup in the app.
 
 ## Decisions to make first

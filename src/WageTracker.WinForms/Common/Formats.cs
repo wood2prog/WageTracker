@@ -17,6 +17,14 @@ internal static class Formats
 
     public static string Range(DateOnly start, DateOnly end) => $"{ShortDate(start)} – {ShortDate(end)}";
 
+    /// <summary>A pay period, such as "Dec 20 – Dec 26, 2026".</summary>
+    public static string Period(DateOnly start, DateOnly end) => start.Year == end.Year
+        ? $"{start.ToString("MMM d", CultureInfo.CurrentCulture)} – {ShortDate(end)}"
+        : Range(start, end);
+
+    /// <summary>A day with its name, such as "Sunday, Jan 10".</summary>
+    public static string LongDay(DateOnly date) => date.ToString("dddd, MMM d", CultureInfo.CurrentCulture);
+
     public static string Hours(decimal hours) => hours.ToString("0.00", CultureInfo.CurrentCulture);
 
     public static string Money(decimal amount) => amount.ToString("C2", CultureInfo.CurrentCulture);

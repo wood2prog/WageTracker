@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application;
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
+using WageTracker.Application.Payroll;
 using WageTracker.Application.Settings;
 using WageTracker.Application.TimeTracking;
 using WageTracker.Domain.Calendar;
@@ -63,122 +64,223 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
-    public void The_main_window_shows_employees_time_and_payroll()
+    public void The_main_window_shows_people_their_time_and_past_periods()
     {
         using var services = BuildServices();
-        var lastMonday = WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous().Start.AddDays(1).ToDateTime(new TimeOnly(8, 0));
-        Wait(async () =>
-        {
-            await services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
-            var ada = await services.GetRequiredService<EmployeeService>().CreateAsync(new EmployeeInput(
-                "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
-                EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10));
-            return await services.GetRequiredService<TimeEntryService>().RecordAsync(ada.Id, lastMonday, lastMonday.AddHours(8));
-        });
+        var lastMonday = LastWeek.Start.AddDays(1).ToDateTime(new TimeOnly(8, 0));
+        var ada = AddPerson(services);
+        Wait(() => services.GetRequiredService<TimeEntryService>().RecordAsync(ada, lastMonday, lastMonday.AddHours(8)));
 
         RunSta(() =>
         {
             using var form = services.GetRequiredService<MainForm>();
             form.Show();
-            var tabs = Find<TabControl>(form);
 
-            PumpUntil(() => Grids(tabs.TabPages[0])[0].Rows.Count == 1);
+            var people = Open<Employees.EmployeesView>(form, "People");
+            PumpUntil(() => Grids(people)[0].Rows.Count == 1);
 
-            tabs.SelectedIndex = 1;
-            PumpUntil(() => Find<ComboBox>(tabs.TabPages[1]).SelectedItem is not null);
-            Find<Button>(tabs.TabPages[1], b => b.Text.Contains("Previous week")).PerformClick();
-            PumpUntil(() => Grids(tabs.TabPages[1])[0].Rows.Count == 1);
+            WithDialog("Hours and days off", dialog =>
+            {
+                PumpUntil(() => Find<ComboBox>(dialog).SelectedItem is not null);
+                Find<Button>(dialog, b => b.Text.Contains("Previous week")).PerformClick();
+                PumpUntil(() => Grids(dialog)[0].Rows.Count == 1);
+                Find<Button>(dialog, b => b.Text == "Done").PerformClick();
+            }, () => Click(people, "Hours and days off..."));
 
-            tabs.SelectedIndex = 2;
-            PumpUntil(() => Grids(tabs.TabPages[2])[0].Rows.Count == 1);
-            Find<Button>(tabs.TabPages[2], b => b.Text.Contains("Previous period")).PerformClick();
-            PumpUntil(() => (string?)Grids(tabs.TabPages[2])[0].Rows[0].Cells[2].Value == "8.00");
+            var past = Open<Payroll.PayrollView>(form, "Past pay periods");
+            PumpUntil(() => Grids(past)[0].Rows.Count == 1);
+            Assert.False(Find<Button>(past, b => b.Text.StartsWith("Finalize")).Enabled); // this week isn't over
+            Click(past, "Previous period");
+            PumpUntil(() => (string?)Grids(past)[0].Rows[0].Cells[2].Value == "8.00");
 
             form.Close();
         });
     }
 
     [Fact]
-    public void Weekly_hours_are_entered_as_one_total_on_the_time_tab()
+    public void Weekly_hours_are_entered_as_one_total_for_one_person()
     {
         using var services = BuildServices();
-        var lastWeek = WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous();
-        var ada = Wait(async () =>
+        var ada = AddPerson(services, TimeRecording.Weekly);
+
+        RunSta(() =>
         {
-            await services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
-            return await services.GetRequiredService<EmployeeService>().CreateAsync(new EmployeeInput(
-                "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
-                EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10, TimeRecording.Weekly));
+            using var form = new TimeTracking.TimeForm(ActivatorUtilities.CreateInstance<TimeTracking.TimeView>(services), ada, LastWeek.Start);
+            form.Show();
+            PumpUntil(() => Find<Label>(form, l => l.Text.StartsWith("Not entered yet")).Visible);
+
+            Assert.False(Grids(form)[0].Visible);
+            Find<TextBox>(form).Text = "41:30";
+            Click(form, "Save hours");
+            PumpUntil(() => Descendants(form).OfType<Label>().Any(l => l.Text.Contains("Worked 41.50 h")));
+
+            form.Close();
         });
+
+        Assert.Equal(41.5m, WeeklyHours(services, ada));
+    }
+
+    [Fact]
+    public void The_guided_path_goes_from_hours_to_a_sent_report()
+    {
+        using var services = BuildServices();
+        var ada = AddPerson(services, TimeRecording.Weekly);
+        var started = new List<string>();
+
+        RunSta(() =>
+        {
+            var start = Shell.Start;
+            Shell.Start = info => started.Add($"{info.FileName} {info.Arguments}".Trim());
+            try
+            {
+                using var form = services.GetRequiredService<MainForm>();
+                form.Show();
+
+                // Missing hours are asked about, and Fix hours goes back to them.
+                var hours = Page<Home.HoursStep>(form);
+                PumpUntil(() => hours.Visible && Grids(hours)[0].Rows.Count == 1);
+                Click(hours, "Next: check the numbers");
+                var check = Page<Home.CheckStep>(form);
+                PumpUntil(() => check.Visible);
+                var next = Find<Button>(check, b => b.Text == "Next: approve");
+                Assert.False(next.Enabled);
+                Click(check, "Fix hours");
+                PumpUntil(() => hours.Visible);
+
+                // What is still being typed is saved on the way to the next step.
+                Type(hours, "70");
+                Click(hours, "Next: check the numbers");
+                PumpUntil(() => check.Visible);
+                Assert.Equal(70m, WeeklyHours(services, ada));
+                Assert.Contains("30 hours of overtime at", (string)Grids(check)[0].Rows[0].Cells[1].Value!);
+
+                Click(check, "It's right");
+                PumpUntil(() => !HasButton(check, "It's right"));
+                Click(check, "That's right");
+                while (!next.Enabled) // the period may hold December 31, which adds a vacation payout to check
+                {
+                    PumpUntil(() => next.Enabled || HasButton(check, "It's right"));
+                    if (!next.Enabled)
+                        Click(check, "It's right");
+                }
+                next.PerformClick();
+                var approve = Page<Home.ApproveStep>(form);
+                PumpUntil(() => approve.Visible);
+                Click(approve, "Approve and make the report");
+
+                var send = Page<Home.SendStep>(form);
+                PumpUntil(() => send.Visible);
+                Click(send, "Open the report");
+                Click(send, "Start an email");
+                PumpUntil(() => started.Count == 3);
+                Assert.True(File.Exists(started[0]));
+                Assert.StartsWith("explorer.exe /select,", started[1]);
+                Assert.StartsWith("mailto:?subject=Payroll%20for%20", started[2]);
+
+                Click(send, "I've sent it");
+                PumpUntil(() => HasButton(send, "Go to the next pay period"));
+                Click(send, "Go to the next pay period");
+                PumpUntil(() => hours.Visible);
+                form.Close();
+            }
+            finally
+            {
+                Shell.Start = start;
+            }
+        });
+
+        Assert.NotNull(Wait(() => services.GetRequiredService<PayrollService>().GetRunAsync(LastWeek.Start)).SentAt);
+    }
+
+    [Fact]
+    public void Hours_that_make_no_sense_are_refused_and_put_back()
+    {
+        using var services = BuildServices();
+        var ada = AddPerson(services, TimeRecording.Weekly);
 
         RunSta(() =>
         {
             using var form = services.GetRequiredService<MainForm>();
             form.Show();
-            var tabs = Find<TabControl>(form);
-            tabs.SelectedIndex = 1;
-            var page = tabs.TabPages[1];
-            PumpUntil(() => Find<ComboBox>(page).SelectedItem is not null);
-            Find<Button>(page, b => b.Text.Contains("Previous week")).PerformClick();
-            PumpUntil(() => Find<Label>(page, l => l.Text.StartsWith("Not entered yet")).Visible);
+            var hours = Page<Home.HoursStep>(form);
+            PumpUntil(() => hours.Visible && Grids(hours)[0].Rows.Count == 1);
 
-            Assert.False(Grids(page)[0].Visible);
-            Find<TextBox>(page).Text = "41:30";
-            Find<Button>(page, b => b.Text == "Save hours").PerformClick();
-            PumpUntil(() => Descendants(page).OfType<Label>().Any(l => l.Text.Contains("Worked 41.50 h")));
+            _expected = text => text.StartsWith("Enter the hours for Ada Lovelace");
+            Type(hours, "lots");
+            Click(hours, "Next: check the numbers");
+            PumpUntil(() => _messages.Count == 1);
+            Assert.True(hours.Visible);
+            Assert.Equal("", Grids(hours)[0].Rows[0].Cells[1].Value);
 
+            // Closing the window saves what is being typed.
+            Type(hours, "12:30");
             form.Close();
         });
 
-        var saved = Wait(() => services.GetRequiredService<TimeEntryService>().GetWeeklyHoursAsync(ada.Id, lastWeek.Start));
-        Assert.Equal(41.5m, saved?.Hours);
+        Assert.Equal(12.5m, WeeklyHours(services, ada));
+    }
+
+    [Fact]
+    public void A_first_time_user_is_asked_to_add_people()
+    {
+        using var services = BuildServices();
+        Wait(() => services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10));
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var hours = Page<Home.HoursStep>(form);
+            PumpUntil(() => hours.Visible && Find<Label>(hours, l => l.Text.StartsWith("Nobody you've added")).Visible);
+            Assert.False(Find<Button>(hours, b => b.Text.StartsWith("Next")).Enabled);
+
+            WithDialog("Add employee", dialog =>
+            {
+                var names = Descendants(dialog).OfType<TextBox>().Where(t => t.Parent is TableLayoutPanel).ToList();
+                (names[0].Text, names[1].Text) = ("Ada", "Lovelace");
+                Click(dialog, "OK");
+            }, () => Click(hours, "Add a person..."));
+
+            PumpUntil(() => Grids(hours)[0] is { Visible: true, Rows.Count: 1 });
+            form.Close();
+        });
     }
 
     [Fact]
     public void Finalizing_shows_what_to_check_and_the_period_can_be_reopened()
     {
         using var services = BuildServices();
-        var lastWeek = WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous();
-        Wait(async () =>
-        {
-            await services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
-            return await services.GetRequiredService<EmployeeService>().CreateAsync(new EmployeeInput(
-                "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
-                EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10));
-        });
+        AddPerson(services);
 
         RunSta(() =>
         {
             using var form = services.GetRequiredService<MainForm>();
             form.Show();
-            var tabs = Find<TabControl>(form);
-            tabs.SelectedIndex = 2;
-            var page = tabs.TabPages[2];
+            var page = Open<Payroll.PayrollView>(form, "Past pay periods");
             var finalize = Find<Button>(page, b => b.Text.StartsWith("Finalize"));
             var reopen = Find<Button>(page, b => b.Text.StartsWith("Reopen"));
             PumpUntil(() => Grids(page)[0].Rows.Count == 1);
-            Find<Button>(page, b => b.Text.Contains("Previous period")).PerformClick();
-            PumpUntil(() => ((string?)Grids(page)[1].Rows[0].Cells[0].Value)?.StartsWith($"{lastWeek.Start:MMM d, yyyy}") == true);
+            Click(page, "Previous period");
+            PumpUntil(() => ((string?)Grids(page)[1].Rows[0].Cells[0].Value)?.StartsWith($"{LastWeek.Start:MMM d, yyyy}") == true);
             Assert.False(reopen.Enabled);
 
             _expected = text => text.StartsWith("Finalize the pay period") || text.StartsWith("The report was saved");
+            var start = Shell.Start;
+            Shell.Start = _ => { };
             finalize.PerformClick();
             PumpUntil(() => reopen.Enabled && _messages.Count == 2);
+            Shell.Start = start;
             Assert.Contains("Ada Lovelace has no hours worked", _messages[0]);
             Assert.False(finalize.Enabled);
 
-            // The reopen dialog is modal, so fill it in from the message loop.
-            using var timer = new System.Windows.Forms.Timer { Interval = 50 };
-            timer.Tick += (_, _) =>
+            Click(page, "Mark as sent");
+            PumpUntil(() => HasButton(page, "Mark as not sent"));
+
+            WithDialog("Reopen pay period", dialog =>
             {
-                if (WinFormsApp.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == "Reopen pay period") is not { } dialog)
-                    return;
-                timer.Stop();
                 Find<TextBox>(dialog).Text = "Forgot the hours";
-                Find<Button>(dialog, b => b.Text == "OK").PerformClick();
-            };
-            timer.Start();
-            reopen.PerformClick();
+                Click(dialog, "OK");
+            }, reopen.PerformClick);
             PumpUntil(() => finalize.Enabled);
             Assert.False(reopen.Enabled);
             form.Close();
@@ -252,6 +354,71 @@ public sealed class SmokeTests : IDisposable
         })
         .AddTransient<MainForm>()
         .BuildServiceProvider();
+
+    private static WorkWeek LastWeek => WorkWeek.Containing(DateOnly.FromDateTime(DateTime.Today)).Previous();
+
+    /// <summary>Sets up weekly payroll with one person, paid $20 an hour.</summary>
+    private static Guid AddPerson(IServiceProvider services, TimeRecording recording = TimeRecording.Daily) => Wait(async () =>
+    {
+        await services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
+        return (await services.GetRequiredService<EmployeeService>().CreateAsync(new EmployeeInput(
+            "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
+            EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10, recording))).Id;
+    });
+
+    private static decimal? WeeklyHours(IServiceProvider services, Guid employeeId) =>
+        Wait(() => services.GetRequiredService<TimeEntryService>().GetWeeklyHoursAsync(employeeId, LastWeek.Start))?.Hours;
+
+    private static T Page<T>(Form form) where T : Control => Find<T>(form);
+
+    private static T Open<T>(Form form, string title) where T : Control
+    {
+        Find<RadioButton>(form, b => b.Text == title).Checked = true;
+        return Find<T>(form);
+    }
+
+    private static bool HasButton(Control root, string text) => Descendants(root).OfType<Button>().Any(b => b.Text == text && b.Visible);
+
+    private static void Click(Control root, string text) => Find<Button>(root, b => b.Text.Contains(text)).PerformClick();
+
+    /// <summary>Types into the first person's first week without leaving the cell.</summary>
+    private static void Type(Control page, string text)
+    {
+        var grid = Grids(page)[0];
+        grid.CurrentCell = grid.Rows[0].Cells[1];
+        grid.BeginEdit(selectAll: true);
+        grid.EditingControl!.Text = text;
+        grid.NotifyCurrentCellDirty(true);
+    }
+
+    /// <summary>Runs <paramref name="open"/>, which shows a modal dialog, and works the dialog from its message loop.</summary>
+    private static void WithDialog(string title, Action<Form> use, Action open)
+    {
+        Exception? failure = null;
+        var used = false;
+        using var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            if (WinFormsApp.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == title) is not { } dialog)
+                return;
+            timer.Stop();
+            used = true;
+            try
+            {
+                use(dialog);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                dialog.Close();
+            }
+        };
+        timer.Start();
+        open();
+        if (failure is not null)
+            ExceptionDispatchInfo.Throw(failure);
+        Assert.True(used, $"\"{title}\" didn't open.");
+    }
 
     /// <summary>Runs <paramref name="test"/> on a UI thread, recording message boxes and unhandled errors.</summary>
     private void RunSta(Action test)

@@ -40,7 +40,8 @@ public sealed class PayrollRun
         DateTime? lockedAt,
         string? companyName,
         byte[]? companyLogo,
-        IEnumerable<PayStatement> statements)
+        IEnumerable<PayStatement> statements,
+        DateTime? sentAt = null)
     {
         Id = id;
         Period = period;
@@ -50,6 +51,7 @@ public sealed class PayrollRun
         CompanyName = companyName;
         CompanyLogo = companyLogo;
         _statements = statements.ToList();
+        SentAt = sentAt;
     }
 
     public Guid Id { get; }
@@ -63,6 +65,9 @@ public sealed class PayrollRun
     public bool IsLocked => Status == PayrollRunStatus.Locked;
 
     public DateTime? LockedAt { get; private set; }
+
+    /// <summary>When the user said the report went to the payroll accountant, or null if it hasn't yet.</summary>
+    public DateTime? SentAt { get; private set; }
 
     /// <summary>The company name when the run was locked.</summary>
     public string? CompanyName { get; private set; }
@@ -95,6 +100,14 @@ public sealed class PayrollRun
         LockedAt = lockedAt;
         CompanyName = companyName;
         CompanyLogo = companyLogo;
+    }
+
+    /// <summary>Notes that the report was sent to the payroll accountant, or with null that it wasn't after all.</summary>
+    public void SetSent(DateTime? sentAt)
+    {
+        if (!IsLocked)
+            throw new DomainException($"Pay period {Period} is not finalized, so there is no report to send.");
+        SentAt = sentAt;
     }
 
     /// <summary>Checks that the run can be opened again, and returns the record of it to keep.</summary>

@@ -26,10 +26,14 @@ internal static class PdfLayout
     {
         var pdf = Document(report, title, content).GeneratePdf();
         Directory.CreateDirectory(options.ReportsFolder);
-        var path = Path.Combine(options.ReportsFolder, $"{name} {report.Run.Start:yyyy-MM-dd} to {report.Run.End:yyyy-MM-dd}{suffix}.pdf");
+        var path = PathFor(options, name, report, suffix);
         File.WriteAllBytes(path, pdf);
         return path;
     }
+
+    /// <summary>The file <see cref="Write"/> saves the report to.</summary>
+    public static string PathFor(StorageOptions options, string name, PayrollReport report, string suffix) =>
+        Path.Combine(options.ReportsFolder, $"{name} {report.Run.Start:yyyy-MM-dd} to {report.Run.End:yyyy-MM-dd}{suffix}.pdf");
 
     private static Document Document(PayrollReport report, string title, Action<ColumnDescriptor> content) =>
         QuestPDF.Fluent.Document.Create(container => container.Page(page =>

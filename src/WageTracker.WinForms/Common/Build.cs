@@ -70,6 +70,25 @@ internal static class Build
         return button;
     }
 
+    /// <summary>The button for the one thing to do next.</summary>
+    public static Button Primary(string text, EventHandler onClick)
+    {
+        var button = Button(text, onClick);
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.Font = new Font("Segoe UI Semibold", 10.5f);
+        button.Padding = new Padding(12, 5, 12, 5);
+        button.EnabledChanged += (_, _) => Color();
+        Color();
+        return button;
+
+        void Color()
+        {
+            button.BackColor = button.Enabled ? Theme.Accent : Theme.ReadOnly;
+            button.ForeColor = Theme.OnAccent;
+        }
+    }
+
     /// <summary>A row of controls, left to right.</summary>
     public static FlowLayoutPanel Bar(params Control[] controls)
     {

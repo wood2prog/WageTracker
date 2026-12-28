@@ -1,5 +1,14 @@
 # Session notes
 
+## 2026-12-28: Built the guided path (items 24, 29, and 30)
+
+- The home screen is `Home/HomeView` with four step pages. `PayrollService.GetPathAsync` decides which period it shows.
+- The tabs became pages behind buttons, and the Time tab became a window (`TimeForm`).
+- Migration 8 adds `payroll_runs.sent_at` and `payroll_check_answers`. Periods finalized earlier count as sent.
+- Checks never block `FinalizeAsync`; only the guided path makes the user answer them first.
+- Missing hours are pointed out only once the week is over.
+- The screens were checked as images at 100% scaling with made-up people, for a weekly and a monthly schedule.
+
 ## 2026-12-28: Fixed wrong pay and lost data (items 12–17)
 
 - What changed for each item is noted under it in `docs/Improvements.md`.

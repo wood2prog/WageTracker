@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Payroll;
 using WageTracker.Application.Reports;
@@ -8,27 +7,36 @@ using WageTracker.Application.TimeTracking;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
 using WageTracker.WinForms.Employees;
+using WageTracker.WinForms.Home;
 using WageTracker.WinForms.Payroll;
 using WageTracker.WinForms.Settings;
 using WageTracker.WinForms.TimeTracking;
 
 namespace WageTracker.WinForms;
 
-/// <summary>A tab that shows data from the services and reloads it when it comes into view.</summary>
+/// <summary>A page that shows data from the services and reloads it when it comes into view.</summary>
 internal interface IView
 {
     Task ReloadAsync();
 }
 
+/// <summary>The main window. It opens on the guided path; the other pages are behind the buttons at the top.</summary>
 internal sealed class MainForm : AppForm
 {
+    private readonly EmployeeService _employees;
+    private readonly TimeEntryService _timeEntries;
+    private readonly TimeOffService _timeOff;
     private readonly SettingsService _settings;
     private readonly HolidayService _holidays;
-    private readonly TabControl _tabs;
+    private readonly HomeView _home;
+    private readonly FlowLayoutPanel _nav;
+    private readonly Panel _pages = new() { Dock = DockStyle.Fill };
+    private IView? _current;
 
     public MainForm(
         EmployeeService employees,
         TimeEntryService timeEntries,
+        TeamHoursService team,
         TimeOffService timeOff,
         SettingsService settings,
         HolidayService holidays,
@@ -36,31 +44,40 @@ internal sealed class MainForm : AppForm
         ReportService reports,
         StorageOptions storage)
     {
+        _employees = employees;
+        _timeEntries = timeEntries;
+        _timeOff = timeOff;
         _settings = settings;
         _holidays = holidays;
 
         Text = Ui.AppName;
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1100, 720);
-        MinimumSize = new Size(800, 520);
+        Size = new Size(1100, 760);
+        MinimumSize = new Size(800, 560);
 
-        _tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(12, 4) };
-        AddTab("Employees", new EmployeesView(employees, settings));
-        AddTab("Time", new TimeView(employees, timeEntries, timeOff, settings, holidays));
-        AddTab("Payroll", new PayrollView(payroll, reports));
-        _tabs.SelectedIndexChanged += async (_, _) => await ReloadCurrentAsync();
+        _nav = Build.Bar();
+        _nav.Padding = new Padding(12, 6, 12, 6);
+        _home = new HomeView(payroll, employees, timeEntries, team) { OpenTime = OpenTimeAsync };
+        var people = AddPage("People", new EmployeesView(employees, settings) { OpenTime = OpenTimeAsync, Padding = new Padding(12) });
+        AddPage("Past pay periods", new PayrollView(payroll, reports) { Padding = new Padding(12) });
+        var home = AddPage("This pay period", _home);
+        _nav.Controls.SetChildIndex(home, 0);
+        _nav.Controls.Add(Build.Button("Settings...", OnSettings));
+        _home.PeopleWanted += () => people.Checked = true;
+        home.Checked = true;
 
         var file = new ToolStripMenuItem("&File");
         file.DropDownItems.Add("&Settings...", null, OnSettings);
-        file.DropDownItems.Add("Open &reports folder", null, (_, _) => OpenFolder(storage.ReportsFolder));
-        file.DropDownItems.Add("Open &backups folder", null, (_, _) => OpenFolder(storage.BackupsFolder));
-        file.DropDownItems.Add("Open error &log folder", null, (_, _) => OpenFolder(storage.LogsFolder));
+        file.DropDownItems.Add("Open &reports folder", null, (_, _) => Shell.OpenFolder(storage.ReportsFolder));
+        file.DropDownItems.Add("Open &backups folder", null, (_, _) => Shell.OpenFolder(storage.BackupsFolder));
+        file.DropDownItems.Add("Open error &log folder", null, (_, _) => Shell.OpenFolder(storage.LogsFolder));
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add("E&xit", null, (_, _) => Close());
         var menu = new MenuStrip();
         menu.Items.Add(file);
 
-        Controls.Add(_tabs);
+        Controls.Add(_pages);
+        Controls.Add(_nav);
         Controls.Add(menu);
         MainMenuStrip = menu;
     }
@@ -71,26 +88,50 @@ internal sealed class MainForm : AppForm
         await ReloadCurrentAsync();
     }
 
-    public static void OpenFolder(string folder)
+    /// <summary>Saves hours that are still being typed. If they can't be saved, the window stays open.</summary>
+    protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        Directory.CreateDirectory(folder);
-        Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        var saved = _home.CommitAsync();
+        if (e.CloseReason == CloseReason.UserClosing && saved is { IsCompletedSuccessfully: true, Result: false })
+            e.Cancel = true;
+        base.OnFormClosing(e);
     }
 
-    public static void OpenFile(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-
-    private void AddTab(string title, UserControl view)
+    private RadioButton AddPage(string title, UserControl view)
     {
         view.Dock = DockStyle.Fill;
-        var page = new TabPage(title) { Padding = new Padding(8), UseVisualStyleBackColor = true };
-        page.Controls.Add(view);
-        _tabs.TabPages.Add(page);
+        view.Visible = false;
+        _pages.Controls.Add(view);
+
+        var button = new RadioButton
+        {
+            Text = title,
+            Appearance = Appearance.Button,
+            AutoSize = true,
+            MinimumSize = new Size(88, 0),
+            TextAlign = ContentAlignment.MiddleCenter,
+        };
+        button.CheckedChanged += async (_, _) =>
+        {
+            view.Visible = button.Checked;
+            if (!button.Checked)
+                return;
+            _current = (IView)view;
+            if (IsHandleCreated)
+                await ReloadCurrentAsync();
+        };
+        _nav.Controls.Add(button);
+        return button;
     }
 
-    private Task ReloadCurrentAsync() =>
-        _tabs.SelectedTab?.Controls[0] is IView view
-            ? Ui.RunAsync(this, view.ReloadAsync)
-            : Task.CompletedTask;
+    private Task ReloadCurrentAsync() => _current is { } view ? Ui.RunAsync(this, view.ReloadAsync) : Task.CompletedTask;
+
+    private Task OpenTimeAsync(Guid employeeId, DateOnly date)
+    {
+        using var form = new TimeForm(new TimeView(_employees, _timeEntries, _timeOff, _settings, _holidays), employeeId, date);
+        form.ShowDialog(this);
+        return Task.CompletedTask;
+    }
 
     private async void OnSettings(object? sender, EventArgs e)
     {

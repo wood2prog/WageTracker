@@ -325,6 +325,42 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("Ada Lovelace", run.Statements.Single().EmployeeName);
         Assert.Equal("Acme Tools", run.CompanyName);
         Assert.Equal([1, 2, 3], run.CompanyLogo);
+        Assert.Equal(run.LockedAt, run.SentAt); // finalized before sending was tracked
+        Assert.Null(await new SqlitePayrollRunRepository(_db.Factory).GetOldestUnsentAsync());
+    }
+
+    [Fact]
+    public async Task Sending_a_locked_run_is_saved()
+    {
+        var settings = await SavedSettingsAsync();
+        var repo = new SqlitePayrollRunRepository(_db.Factory);
+        foreach (var start in new[] { Sunday.AddDays(14), Sunday })
+        {
+            var period = settings.PeriodContaining(start);
+            var run = new PayrollRun(period, settings.PayoutDateFor(period));
+            run.Lock([], new DateTime(2026, 9, 28, 9, 30, 0), null, null);
+            await repo.AddAsync(run);
+        }
+
+        var oldest = (await repo.GetOldestUnsentAsync())!;
+        oldest.SetSent(new DateTime(2026, 9, 28, 10, 0, 0));
+        await repo.SaveSentAsync(oldest);
+
+        Assert.Equal(oldest.SentAt, (await repo.GetByPeriodStartAsync(oldest.Period.Start))!.SentAt);
+        Assert.True((await repo.GetOldestUnsentAsync())!.Period.Start > oldest.Period.Start);
+    }
+
+    [Fact]
+    public async Task Check_answers_are_kept_per_period()
+    {
+        var repo = new SqliteCheckAnswerRepository(_db.Factory);
+        await repo.AddAsync(Sunday, "a", new DateTime(2026, 9, 14));
+        await repo.AddAsync(Sunday, "a", new DateTime(2026, 9, 15));
+        await repo.AddAsync(Sunday, "b", new DateTime(2026, 9, 14));
+        await repo.RemoveAsync(Sunday, "b");
+
+        Assert.Equal(["a"], await repo.ListAsync(Sunday));
+        Assert.Empty(await repo.ListAsync(Sunday.AddDays(7)));
     }
 
     [Fact]

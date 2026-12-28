@@ -105,7 +105,12 @@ internal sealed class InMemoryRuns : IPayrollRunRepository
     public Task<PayrollRun?> GetLatestLockedAsync() =>
         Task.FromResult(Items.Where(r => r.IsLocked).MaxBy(r => r.Period.Start));
 
+    public Task<PayrollRun?> GetOldestUnsentAsync() =>
+        Task.FromResult(Items.Where(r => r.IsLocked && r.SentAt is null).MinBy(r => r.Period.Start));
+
     public Task AddAsync(PayrollRun run) { Items.Add(run); return Task.CompletedTask; }
+
+    public Task SaveSentAsync(PayrollRun run) => Task.CompletedTask;
 
     public List<PayrollReopening> Reopenings { get; } = [];
 
@@ -118,6 +123,18 @@ internal sealed class InMemoryRuns : IPayrollRunRepository
 
     public Task<IReadOnlyList<PayrollReopening>> ListReopeningsAsync(DateOnly periodStart) =>
         Task.FromResult<IReadOnlyList<PayrollReopening>>(Reopenings.Where(r => r.PeriodStart == periodStart).ToList());
+}
+
+internal sealed class InMemoryCheckAnswers : ICheckAnswerRepository
+{
+    private readonly HashSet<(DateOnly, string)> _items = [];
+
+    public Task<IReadOnlySet<string>> ListAsync(DateOnly periodStart) =>
+        Task.FromResult<IReadOnlySet<string>>(_items.Where(i => i.Item1 == periodStart).Select(i => i.Item2).ToHashSet());
+
+    public Task AddAsync(DateOnly periodStart, string checkKey, DateTime answeredAt) { _items.Add((periodStart, checkKey)); return Task.CompletedTask; }
+
+    public Task RemoveAsync(DateOnly periodStart, string checkKey) { _items.Remove((periodStart, checkKey)); return Task.CompletedTask; }
 }
 
 /// <summary>Treats an image whose last byte is 0xBA as damaged.</summary>
@@ -139,6 +156,12 @@ internal sealed class RecordingReportWriter : IPayrollReportWriter
         Written.Add(report);
         return Task.FromResult($"report-{report.Run.Start:yyyy-MM-dd}.pdf");
     }
+
+    /// <summary>Set to true as if the user had deleted the files.</summary>
+    public bool FilesAreGone { get; set; }
+
+    public Task<string?> FindAsync(PayrollReport report) =>
+        Task.FromResult(FilesAreGone ? null : $"report-{report.Run.Start:yyyy-MM-dd}.pdf");
 }
 
 internal sealed class RecordingHoursReportWriter : IHoursReportWriter
@@ -190,6 +213,7 @@ internal sealed class TestApp
     public InMemoryTimeOff TimeOff { get; } = new();
     public InMemorySettings Settings { get; } = new();
     public InMemoryRuns Runs { get; } = new();
+    public InMemoryCheckAnswers CheckAnswers { get; } = new();
     public RecordingReportWriter Reports { get; } = new();
     public RecordingBackup Backup { get; } = new();
 
@@ -197,10 +221,11 @@ internal sealed class TestApp
 
     public EmployeeService EmployeeService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
     public TimeEntryService TimeEntryService => new(TimeEntries, WeeklyHours, Employees, Runs, Clock);
+    public TeamHoursService TeamHoursService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
     public TimeOffService TimeOffService => new(TimeOff, Employees, Settings, Runs);
     public SettingsService SettingsService => new(Settings, Runs, new FakeImageValidator());
     public HolidayService HolidayService => new(Settings);
-    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Reports, BackupService, Clock);
+    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, CheckAnswers, Reports, BackupService, Clock);
 
     public PayrollSettings CurrentSettings => Settings.Current!;
 

@@ -71,10 +71,56 @@ public sealed record PayrollRunDto(
     DateOnly PayoutDate,
     bool IsLocked,
     DateTime? LockedAt,
-    IReadOnlyList<PayStatementDto> Statements)
+    IReadOnlyList<PayStatementDto> Statements,
+    DateTime? SentAt = null)
 {
     public decimal TotalGrossPay => Statements.Sum(s => s.GrossPay);
 }
+
+public enum PayrollCheckKind
+{
+    /// <summary>Nothing has been finalized yet, so this period decides where payroll starts.</summary>
+    FirstPeriod,
+    NobodyEmployed,
+    ZeroPay,
+    NoHours,
+    LongWeek,
+    VacationPayout,
+}
+
+/// <summary>Something worth a second look before a pay period is finalized.</summary>
+/// <param name="Key">
+/// Identifies the check within its period. It includes the figures the check is about, so an answered check comes back
+/// if they change.
+/// </param>
+/// <param name="EmployeeId">Whom the check is about, or null for the whole period.</param>
+/// <param name="WeekStart">The Sunday of the week it is about, or null for the whole period.</param>
+/// <param name="IsAnswered">True once the user has said it is fine.</param>
+public sealed record PayrollCheckDto(
+    string Key, PayrollCheckKind Kind, string Message, Guid? EmployeeId, DateOnly? WeekStart, bool IsAnswered);
+
+/// <summary>Where payroll stands: the period to work on now and what is left to do for it.</summary>
+/// <param name="HasEnded">Whether the period is over. It can't be finalized before that.</param>
+/// <param name="ReadyOn">The first day the period can be finalized.</param>
+/// <param name="Checks">What to look at before finalizing. Empty once the period is finalized.</param>
+/// <param name="CanReopen">Whether the period is finalized and can still be opened again.</param>
+/// <param name="OtherStart">
+/// Before any hours are entered or periods finalized, a day in the other period payroll could start with. Otherwise null.
+/// </param>
+/// <param name="Unsent">A finalized period that was put off and still has to be sent, or null.</param>
+public sealed record PayrollPathDto(
+    PayrollRunDto Run,
+    bool HasEnded,
+    DateOnly ReadyOn,
+    IReadOnlyList<PayrollCheckDto> Checks,
+    bool CanReopen,
+    DateOnly? OtherStart,
+    PeriodDto? Unsent)
+{
+    public bool ChecksAreDone => Checks.All(c => c.IsAnswered);
+}
+
+public sealed record PeriodDto(DateOnly Start, DateOnly End);
 
 /// <summary>What goes into the payroll accountant's report.</summary>
 /// <param name="CompanyLogo">A PNG or JPEG image, or null.</param>

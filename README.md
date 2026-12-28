@@ -32,19 +32,30 @@ The first time WageTracker starts, it opens the settings page before anything el
 
 Click **Save and continue**. You can then add time-off types and company holidays, or close the window to start. If you close setup without saving, WageTracker exits and asks again next time.
 
-Everything can be changed later from **File > Settings**.
+Everything can be changed later from **Settings**.
 
 ## Using WageTracker
 
-### Employees tab
+### This pay period
+
+WageTracker opens on the pay period to work on now, with four steps:
+
+1. **Enter hours**: everyone on one screen, with a column for each week. Type weekly totals, which save as you go, or click a week to enter someone's shifts. **Days off...** books vacation and other time off.
+2. **Check and fix**: asks about anything unusual, such as missing hours, a week over 60 hours, $0 pay, or a vacation payout. Fix each one or say it's right. It also shows each person's pay and how it was worked out.
+3. **Approve**: locks the hours and makes the PDF report. This is possible once the pay period is over.
+4. **Send to accountant**: open the report, show it in its folder, or start an email, then choose **I've sent it**. Windows can't attach the file for you, so its folder opens next to the email.
+
+If you spot a mistake after approving, reopen the pay period. A report you put off with **Send it later** is shown at the top until it's sent.
+
+### People
 
 Add and edit employees: name, birth date, hire date, last day (for someone who has left), full-time or part-time, hourly rate or annual salary, overtime premium, vacation days per year, and whether hours are entered **daily** (each shift's start and end) or **weekly** (one total per week, such as from a timesheet). **Time-off hours...** sets an employee's own hours per day for each type of time off. Types left blank use the default from settings.
 
 When you change someone's pay, overtime, or full-time status, **Pay changes start** sets the pay period it begins with. Earlier hours keep the old pay. Someone's last day can't be in a pay period that is already finalized; reopen the period first if it is the latest one.
 
-### Time tab
+### Hours and days off
 
-Pick an employee and a week. Weeks run Sunday through Saturday.
+To see any week for one person, select them under **People** and click **Hours and days off...**. Weeks run Sunday through Saturday.
 
 - **Time worked**: for employees entered daily, add, edit, or delete entries with a start and end date and time. An entry can be at most 24 hours long, can't end in the future, and can't overlap another entry.
   For employees entered weekly, type the week's total hours (such as `40` or `38:30`) and click **Save hours** or press Enter. **Clear** removes it. The week must have started, and a week can have either entries or a total, not both.
@@ -52,14 +63,15 @@ Pick an employee and a week. Weeks run Sunday through Saturday.
 
 The header shows the week's hours, any company holidays, and how much vacation the employee has left this year.
 
-### Payroll tab
+### Past pay periods
 
-Choose a pay period to see each employee's pay statement: base pay, overtime, deferred overtime, vacation payout, and gross pay. Select an employee to see their hours week by week.
+This opens on the latest finalized (approved) period. Choose a pay period to see each employee's pay statement: base pay, overtime, deferred overtime, vacation payout, and gross pay. Select an employee to see their hours week by week.
 
 - An open period shows a **preview** that updates as time is entered.
 - **Finalize and create report...** locks the period and writes the PDF report. It first lists anything worth checking, such as an hourly employee with no hours. After that, nothing dated inside the period can be changed. Periods must be finalized in order, starting with the first one that has hours, and only after they have ended.
 - **Reopen to correct...** opens the latest finalized period again so you can fix a mistake. Enter the reason, make the change, and finalize it again. The new PDF is marked as a correction, and the first one is kept.
-- **Create report again** rewrites the PDF for a finalized period, for example if the first copy was lost.
+- **Mark as sent** or **Mark as not sent** corrects whether the report has gone to the accountant.
+- **Create report** with **Payroll report** selected rewrites the PDF for a finalized period, for example if the first copy was lost.
 
 ### Typing hours
 

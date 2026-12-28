@@ -24,7 +24,16 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
             foreach (var statement in report.Run.Statements)
                 content.Item().ShowEntire().Element(e => EmployeeSection(e, statement));
             content.Item().ShowEntire().Element(e => Totals(e, report.Run));
-        }, suffix: report.CorrectionNumber > 0 ? $" correction {report.CorrectionNumber}" : ""));
+        }, Suffix(report)));
+
+    public Task<string?> FindAsync(PayrollReport report)
+    {
+        var path = PdfLayout.PathFor(options, "Payroll", report, Suffix(report));
+        return Task.FromResult(File.Exists(path) ? path : null);
+    }
+
+    private static string Suffix(PayrollReport report) =>
+        report.CorrectionNumber > 0 ? $" correction {report.CorrectionNumber}" : "";
 
     private static void EmployeeSection(IContainer container, PayStatementDto s) => container.Column(section =>
     {

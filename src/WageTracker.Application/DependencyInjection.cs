@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.AddTransient<EmployeeService>();
         services.AddTransient<TimeEntryService>();
+        services.AddTransient<TeamHoursService>();
         services.AddTransient<TimeOffService>();
         services.AddTransient<SettingsService>();
         services.AddTransient<HolidayService>();
