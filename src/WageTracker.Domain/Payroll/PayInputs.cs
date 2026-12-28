@@ -14,8 +14,10 @@ namespace WageTracker.Domain.Payroll;
 /// The employee's statement for the period just before this one, or null if there is none. Salaried overtime it deferred is
 /// paid in this period.
 /// </param>
+/// <param name="VacationDaysCarriedIn">Vacation days the employee brought into the year the period starts in.</param>
 public sealed record PayInputs(
     IReadOnlyList<TimeEntry> Entries,
     IReadOnlyList<WeeklyHours> WeeklyTotals,
     IReadOnlyList<CompensatedTimeOff> TimeOff,
-    PayStatement? Previous);
+    PayStatement? Previous,
+    int VacationDaysCarriedIn);

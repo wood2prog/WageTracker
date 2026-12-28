@@ -1,5 +1,6 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
+using WageTracker.Application.TimeOff;
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
@@ -136,7 +137,7 @@ public sealed class EmployeeService(
         if (lastDay <= lockedThrough)
             throw new DomainException(
                 $"The pay period with {lastDay:MMM d, yyyy} is already approved, so final pay such as unused vacation could not be paid. " +
-                "Reopen that period on the Payroll tab if it is the latest one, " +
+                "Reopen that period under Past pay periods if it is the latest one, " +
                 $"or choose a last day of {lockedThrough.Value.AddDays(1):MMM d, yyyy} or later.");
     }
 
@@ -187,8 +188,9 @@ public sealed class EmployeeService(
     public async Task<VacationBalanceDto> GetVacationBalanceAsync(Guid employeeId, int year)
     {
         var employee = await employees.RequireAsync(employeeId);
-        var vacationType = (await settings.RequireAsync()).VacationType;
+        var current = await settings.RequireAsync();
         var days = await timeOff.ListForEmployeeAsync(employeeId, new DateOnly(year, 1, 1), new DateOnly(year, 12, 31));
-        return VacationBalanceDto.From(employeeId, employee.VacationBalance(year, vacationType, days));
+        return VacationBalanceDto.From(employeeId, employee.VacationBalance(year, current.VacationType, days,
+            await runs.DaysCarriedIntoAsync(year, employee, current, timeOff)));
     }
 }

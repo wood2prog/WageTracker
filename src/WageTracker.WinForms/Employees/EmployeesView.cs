@@ -161,6 +161,6 @@ internal sealed class EmployeesView : UserControl, IView
             e.TimeRecording == TimeRecording.Weekly ? "Weekly totals" : "Shifts",
             Formats.ShortDate(e.HireDate),
             e.EndDate is { } end ? Formats.ShortDate(end) : "",
-            e.GetsTimeOff ? $"{vacation.Used} of {vacation.Permitted} used" : "—");
+            e.GetsTimeOff ? $"{vacation.Used} of {vacation.Permitted + vacation.CarriedIn} used" : "—");
     }
 }

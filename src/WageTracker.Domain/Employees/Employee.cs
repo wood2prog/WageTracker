@@ -216,13 +216,14 @@ public sealed class Employee
         TimeOffHours.HoursFor(type.Id) ?? type.DefaultHoursPerDay;
 
     /// <param name="timeOff">This employee's time off; records outside <paramref name="year"/> are ignored.</param>
-    public VacationBalance VacationBalance(int year, TimeOffType vacationType, IEnumerable<CompensatedTimeOff> timeOff)
+    /// <param name="carriedIn">Days brought from the year before.</param>
+    public VacationBalance VacationBalance(int year, TimeOffType vacationType, IEnumerable<CompensatedTimeOff> timeOff, int carriedIn = 0)
     {
         if (!vacationType.IsVacation)
             throw new DomainException($"{vacationType.Name} is not the vacation type.");
         var used = timeOff.Count(t =>
             t.EmployeeId == Id && t.TimeOffTypeId == vacationType.Id && t.Date.Year == year);
-        return new VacationBalance(year, VacationDaysPermitted, used);
+        return new VacationBalance(year, VacationDaysPermitted, used, carriedIn);
     }
 
     /// <summary>
@@ -232,8 +233,10 @@ public sealed class Employee
     /// go over the yearly allowance.
     /// </summary>
     /// <param name="existingTimeOff">This employee's time off, including at least the calendar year of <paramref name="date"/>.</param>
+    /// <param name="vacationCarriedIn">Vacation days brought into that year.</param>
     public CompensatedTimeOff BookTimeOff(
-        DateOnly date, TimeOffType type, IEnumerable<CompensatedTimeOff> existingTimeOff, HolidayCalendar holidays)
+        DateOnly date, TimeOffType type, IEnumerable<CompensatedTimeOff> existingTimeOff, HolidayCalendar holidays,
+        int vacationCarriedIn = 0)
     {
         EnsureEmployedOn(date);
         if (PayTermsOn(date).EmploymentType != EmploymentType.FullTime)
@@ -248,7 +251,7 @@ public sealed class Employee
         var existing = existingTimeOff.Where(t => t.EmployeeId == Id).ToList();
         if (existing.Any(t => t.Date == date))
             throw new DomainException($"{FullName} already has time off on {date:MMM d, yyyy}.");
-        if (type.IsVacation && VacationBalance(date.Year, type, existing).Remaining == 0)
+        if (type.IsVacation && VacationBalance(date.Year, type, existing, vacationCarriedIn).Remaining == 0)
             throw new DomainException($"{FullName} has no vacation days left in {date.Year}.");
 
         return new CompensatedTimeOff(Guid.NewGuid(), Id, date, type.Id);

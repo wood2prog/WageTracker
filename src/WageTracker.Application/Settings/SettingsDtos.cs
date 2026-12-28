@@ -25,6 +25,7 @@ public sealed record GeneralSettingsInput(
     int PayoutDayOfMonth,
     decimal OvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
+    UnusedVacation UnusedVacation,
     string? CompanyName,
     byte[]? CompanyLogo)
 {
@@ -34,6 +35,7 @@ public sealed record GeneralSettingsInput(
         settings.SetPayoutDayOfMonth(PayoutDayOfMonth);
         settings.SetOvertimeThresholdHours(OvertimeThresholdHours);
         settings.SetTimeOffCountsTowardOvertime(TimeOffCountsTowardOvertime);
+        settings.SetUnusedVacation(UnusedVacation);
     }
 }
 
@@ -106,6 +108,7 @@ public sealed record PayrollSettingsDto(
     int PayoutDayOfMonth,
     decimal OvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
+    UnusedVacation UnusedVacation,
     IReadOnlyList<TimeOffTypeDto> TimeOffTypes,
     IReadOnlyList<CompanyHolidayDto> Holidays)
 {
@@ -116,6 +119,7 @@ public sealed record PayrollSettingsDto(
         s.PayoutDayOfMonth,
         s.OvertimeThresholdHours,
         s.TimeOffCountsTowardOvertime,
+        s.UnusedVacation,
         s.TimeOffTypes.Select(TimeOffTypeDto.From).ToList(),
         s.Holidays.Holidays.Select(CompanyHolidayDto.From).ToList());
 }

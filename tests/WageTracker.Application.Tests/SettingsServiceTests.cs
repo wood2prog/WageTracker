@@ -196,6 +196,6 @@ public class SettingsServiceTests
     }
 
     private static GeneralSettingsInput General(ScheduleInput schedule) =>
-        new(schedule, PayoutDayOfMonth: 10, OvertimeThresholdHours: 37.5m, TimeOffCountsTowardOvertime: true,
+        new(schedule, PayoutDayOfMonth: 10, OvertimeThresholdHours: 37.5m, TimeOffCountsTowardOvertime: true, Domain.TimeOff.UnusedVacation.PaidOut,
             CompanyName: null, CompanyLogo: null);
 }

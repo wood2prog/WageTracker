@@ -3,6 +3,7 @@ using WageTracker.Application.Settings;
 using WageTracker.Domain.Calendar;
 using WageTracker.Domain.Company;
 using WageTracker.Domain.Payroll;
+using WageTracker.Domain.TimeOff;
 using WageTracker.WinForms.Common;
 
 namespace WageTracker.WinForms.Settings;
@@ -18,6 +19,7 @@ internal sealed class GeneralSettingsPage : SavedPage
     private readonly NumericUpDown _payday = Build.Number(1, PayrollSettings.MaxPayoutDayOfMonth, width: 70);
     private readonly TextBox _overtimeThreshold = new() { Width = 70, TextAlign = HorizontalAlignment.Right };
     private readonly CheckBox _timeOffCounts = new() { Text = "Paid time off counts toward overtime", AutoSize = true };
+    private readonly ComboBox _unusedVacation = Build.DropDown(220);
     private readonly TextBox _companyName = new() { Width = 320, MaxLength = CompanyProfile.MaxNameLength };
     private readonly PictureBox _logo = new() { Size = new Size(200, 80), SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle };
     private byte[]? _logoBytes;
@@ -34,6 +36,12 @@ internal sealed class GeneralSettingsPage : SavedPage
         ]);
         _frequency.SelectedIndexChanged += (_, _) => _anchor.Enabled = _frequency.SelectedValue<PayFrequency>() == PayFrequency.BiWeekly;
 
+        _unusedVacation.SetChoices([
+            new("Is paid out", UnusedVacation.PaidOut),
+            new("Carries over to the next year", UnusedVacation.CarriedOver),
+            new Choice<UnusedVacation>("Is lost", UnusedVacation.Expires),
+        ]);
+
         Field("Pay people", _frequency);
         Note("Pay periods are whole weeks, Sunday through Saturday. A monthly period holds the weeks whose Sunday " +
             "falls in that month, so it can end a few days into the next month.");
@@ -44,11 +52,14 @@ internal sealed class GeneralSettingsPage : SavedPage
         Note($"1 to {PayrollSettings.MaxPayoutDayOfMonth}. Each pay period is paid on the first payday after it ends.");
         Field("Overtime starts after", Build.Row(_overtimeThreshold, Build.Text("hours in a week")));
         Field("", _timeOffCounts);
-        Note("Changes to payday and overtime apply to every pay period that isn't approved yet.");
+        Field("Vacation left at year end", _unusedVacation);
+        Note("Someone who leaves is always paid for the vacation they have left. Some states don't allow vacation to be lost, so check " +
+            "before you choose that.");
+        Note("Changes to payday, overtime, and vacation apply to every pay period that isn't approved yet.");
         Field("Company name", _companyName);
         Field("Logo", Build.Row(_logo, Build.Button("Choose...", OnChooseLogo), Build.Button("Remove", OnRemoveLogo)));
         Note("The name and logo appear at the top of the reports. The logo must be a PNG or JPEG of at most 2 MB.");
-        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _timeOffCounts, _companyName);
+        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _timeOffCounts, _unusedVacation, _companyName);
     }
 
     protected override async Task LoadFieldsAsync()
@@ -60,6 +71,7 @@ internal sealed class GeneralSettingsPage : SavedPage
         _payday.Value = payroll.PayoutDayOfMonth;
         _overtimeThreshold.Text = Formats.Hours(payroll.OvertimeThresholdHours);
         _timeOffCounts.Checked = payroll.TimeOffCountsTowardOvertime;
+        _unusedVacation.Select(payroll.UnusedVacation);
         _companyName.Text = name ?? "";
         _scheduleNote.Text = (payroll.ScheduleEffectiveFrom is { } from ? $"The current schedule started {Formats.Date(from)}. " : "")
             + "A change to how often you pay starts the day after the last approved pay period.";
@@ -74,6 +86,7 @@ internal sealed class GeneralSettingsPage : SavedPage
             (int)_payday.Value,
             Formats.RequireHours(_overtimeThreshold.Text, "hours before overtime starts"),
             _timeOffCounts.Checked,
+            _unusedVacation.SelectedValue<UnusedVacation>(),
             _companyName.Text,
             _logoBytes));
     }

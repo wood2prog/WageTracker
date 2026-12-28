@@ -225,7 +225,8 @@ internal sealed class TimeView : UserControl, IView
         if (employee.GetsTimeOff)
         {
             var vacation = await _employees.GetVacationBalanceAsync(employee.Id, _week.Start.Year);
-            _details.Text = $"Vacation {vacation.Year}: {vacation.Used} of {vacation.Permitted} days used, {vacation.Remaining} left.{holidayText}";
+            _details.Text = $"Vacation {vacation.Year}: {vacation.Used} of {vacation.Permitted + vacation.CarriedIn} days used, {vacation.Remaining} left"
+                + (vacation.CarriedIn > 0 ? $" ({vacation.CarriedIn} carried over from {vacation.Year - 1})." : ".") + holidayText;
         }
         else
         {

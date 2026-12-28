@@ -150,6 +150,14 @@ public sealed class SmokeTests : IDisposable
             Click(past, "Previous period");
             PumpUntil(() => (string?)Grids(past)[0].Rows[0].Cells[2].Value == "8.00");
 
+            var menu = form.MainMenuStrip!.Items[0] as ToolStripMenuItem;
+            WithDialog("Change history", dialog =>
+            {
+                PumpUntil(() => Grids(dialog)[0].Rows.Count > 0);
+                Assert.Equal("Shift", Grids(dialog)[0].Rows[0].Cells[3].Value);
+                Click(dialog, "Close");
+            }, () => menu!.DropDownItems.Cast<ToolStripItem>().First(i => i.Text == "Change &history...").PerformClick());
+
             form.Close();
         });
     }

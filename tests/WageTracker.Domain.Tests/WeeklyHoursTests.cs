@@ -107,7 +107,7 @@ public class WeeklyHoursTests
         var settings = Settings();
 
         var statement = PayStatement.Calculate(
-            employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [total], [], null));
+            employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [total], [], null, 0));
 
         Assert.Equal(45m, statement.WorkedHours);
         Assert.Equal(5m, statement.OvertimeHours);

@@ -17,7 +17,7 @@ public class PayStatementTests
         DateOnly? date = null,
         PayStatement? previous = null) =>
         PayStatement.Calculate(employee, settings.Schedule.PeriodContaining(date ?? Sunday), settings,
-            new PayInputs(entries?.ToList() ?? [], [], timeOff?.ToList() ?? [], previous));
+            new PayInputs(entries?.ToList() ?? [], [], timeOff?.ToList() ?? [], previous, 0));
 
     [Fact]
     public void Hours_over_the_threshold_are_paid_at_the_overtime_rate()

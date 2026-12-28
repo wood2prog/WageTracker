@@ -33,9 +33,15 @@ internal static class PayMath
                 lines.Add($"Overtime from the last pay period: {Formats.Money(s.OvertimePay - overtime)}.");
         }
         if (s.VacationDaysPaidOut > 0)
-            lines.Add($"{s.VacationDaysPaidOut} unused vacation {(s.VacationDaysPaidOut == 1 ? "day" : "days")}: {Formats.Money(s.VacationPayout)}.");
+            lines.Add($"{Days(s.VacationDaysPaidOut)}: {Formats.Money(s.VacationPayout)}.");
+        if (s.VacationDaysCarriedOver > 0)
+            lines.Add($"{Days(s.VacationDaysCarriedOver)} carried into the new year.");
+        if (s.VacationDaysExpired > 0)
+            lines.Add($"{Days(s.VacationDaysExpired)} lost at the end of the year.");
         return string.Join("\n", lines);
     }
+
+    private static string Days(int days) => $"{days} unused vacation {(days == 1 ? "day" : "days")}";
 
     private static string Hours(decimal hours) => $"{hours:0.##} {(hours == 1 ? "hour" : "hours")}";
 }

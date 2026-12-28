@@ -1,5 +1,6 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
+using WageTracker.Application.History;
 using WageTracker.Application.Payroll;
 using WageTracker.Application.Reports;
 using WageTracker.Application.Settings;
@@ -8,6 +9,7 @@ using WageTracker.Application.TimeTracking;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
 using WageTracker.WinForms.Employees;
+using WageTracker.WinForms.History;
 using WageTracker.WinForms.Home;
 using WageTracker.WinForms.Payroll;
 using WageTracker.WinForms.Settings;
@@ -30,6 +32,7 @@ internal sealed class MainForm : AppForm
     private readonly SettingsService _settings;
     private readonly HolidayService _holidays;
     private readonly PreferencesService _preferences;
+    private readonly HistoryService _history;
     private readonly IClock _clock;
     private readonly HomeView _home;
     private readonly FlowLayoutPanel _nav;
@@ -46,6 +49,7 @@ internal sealed class MainForm : AppForm
         PreferencesService preferences,
         PayrollService payroll,
         ReportService reports,
+        HistoryService history,
         StorageOptions storage,
         IClock clock)
     {
@@ -55,6 +59,7 @@ internal sealed class MainForm : AppForm
         _settings = settings;
         _holidays = holidays;
         _preferences = preferences;
+        _history = history;
         _clock = clock;
 
         Text = Ui.AppName;
@@ -75,6 +80,8 @@ internal sealed class MainForm : AppForm
 
         var file = new ToolStripMenuItem("&File");
         file.DropDownItems.Add("&Settings...", null, OnSettings);
+        file.DropDownItems.Add("Change &history...", null, OnHistory);
+        file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add("Open &reports folder", null, (_, _) => Shell.OpenFolder(storage.ReportsFolder));
         file.DropDownItems.Add("Open &backups folder", null, (_, _) => Shell.OpenFolder(storage.BackupsFolder));
         file.DropDownItems.Add("Open error &log folder", null, (_, _) => Shell.OpenFolder(storage.LogsFolder));
@@ -138,6 +145,12 @@ internal sealed class MainForm : AppForm
         using var form = new TimeForm(new TimeView(_employees, _timeEntries, _timeOff, _holidays, _clock), employeeId, date);
         form.ShowDialog(this);
         return Task.CompletedTask;
+    }
+
+    private void OnHistory(object? sender, EventArgs e)
+    {
+        using var form = new HistoryForm(_history);
+        form.ShowDialog(this);
     }
 
     private async void OnSettings(object? sender, EventArgs e)

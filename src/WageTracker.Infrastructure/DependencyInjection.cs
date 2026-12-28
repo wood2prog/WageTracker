@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application.Abstractions;
+using WageTracker.Application.History;
 using WageTracker.Infrastructure.Logging;
 using WageTracker.Infrastructure.Persistence;
 using WageTracker.Infrastructure.Reports;
@@ -19,14 +20,19 @@ public static class DependencyInjection
 
         services.AddSingleton(options);
         services.AddSingleton<SqliteConnectionFactory>();
-        services.AddSingleton<IEmployeeRepository, SqliteEmployeeRepository>();
-        services.AddSingleton<ITimeEntryRepository, SqliteTimeEntryRepository>();
-        services.AddSingleton<IWeeklyHoursRepository, SqliteWeeklyHoursRepository>();
-        services.AddSingleton<ITimeOffRepository, SqliteTimeOffRepository>();
-        services.AddSingleton<IPayrollSettingsRepository, SqlitePayrollSettingsRepository>();
-        services.AddSingleton<ICompanyProfileRepository, SqliteCompanyProfileRepository>();
-        services.AddSingleton<IAppPreferencesRepository, SqliteAppPreferencesRepository>();
-        services.AddSingleton<IPayrollRunRepository, SqlitePayrollRunRepository>();
+        services.AddSingleton<IChangeLog, SqliteChangeLog>();
+        services.AddSingleton<ICurrentUser, WindowsUser>();
+        services.AddSingleton<ChangeRecorder>();
+
+        // Each repository is wrapped in one that records what changed.
+        services.AddLogged<IPayrollSettingsRepository, SqlitePayrollSettingsRepository, LoggedPayrollSettingsRepository>();
+        services.AddLogged<IEmployeeRepository, SqliteEmployeeRepository, LoggedEmployeeRepository>();
+        services.AddLogged<ITimeEntryRepository, SqliteTimeEntryRepository, LoggedTimeEntryRepository>();
+        services.AddLogged<IWeeklyHoursRepository, SqliteWeeklyHoursRepository, LoggedWeeklyHoursRepository>();
+        services.AddLogged<ITimeOffRepository, SqliteTimeOffRepository, LoggedTimeOffRepository>();
+        services.AddLogged<ICompanyProfileRepository, SqliteCompanyProfileRepository, LoggedCompanyProfileRepository>();
+        services.AddLogged<IAppPreferencesRepository, SqliteAppPreferencesRepository, LoggedAppPreferencesRepository>();
+        services.AddLogged<IPayrollRunRepository, SqlitePayrollRunRepository, LoggedPayrollRunRepository>();
         services.AddSingleton<ICheckAnswerRepository, SqliteCheckAnswerRepository>();
         services.AddSingleton<IPayrollReportWriter, PdfPayrollReportWriter>();
         services.AddSingleton<ITableReportWriter, PdfTableReportWriter>();
@@ -34,5 +40,12 @@ public static class DependencyInjection
         services.AddSingleton<IDatabaseBackup, SqliteDatabaseBackup>();
         services.AddSingleton<IErrorLog, FileErrorLog>();
         return services;
+    }
+
+    private static void AddLogged<TRepository, TSqlite, TLogged>(this IServiceCollection services)
+        where TRepository : class where TSqlite : class, TRepository where TLogged : TRepository
+    {
+        services.AddSingleton<TSqlite>();
+        services.AddSingleton<TRepository>(sp => ActivatorUtilities.CreateInstance<TLogged>(sp, sp.GetRequiredService<TSqlite>()));
     }
 }

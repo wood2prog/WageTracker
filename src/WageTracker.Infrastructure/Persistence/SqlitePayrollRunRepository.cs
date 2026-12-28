@@ -58,12 +58,14 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         {
             connection.Execute(tx, """
                 INSERT INTO pay_statements (run_id, employee_id, employee_name, compensation_type, hourly_rate, overtime_multiplier,
-                    overtime_eligible, base_pay, overtime_pay, deferred_overtime_pay, vacation_days_paid_out, vacation_payout)
-                VALUES ($run, $e, $name, $type, $rate, $multiplier, $otEligible, $base, $ot, $deferred, $vacationDays, $vacationPay)
+                    overtime_eligible, base_pay, overtime_pay, deferred_overtime_pay, vacation_days_paid_out, vacation_payout,
+                    vacation_days_carried_over, vacation_days_expired)
+                VALUES ($run, $e, $name, $type, $rate, $multiplier, $otEligible, $base, $ot, $deferred, $vacationDays, $vacationPay, $carried, $expired)
                 """,
                 ("$run", run.Id), ("$e", s.EmployeeId), ("$name", s.EmployeeName), ("$type", s.CompensationType), ("$rate", s.HourlyRate),
                 ("$multiplier", s.OvertimeMultiplier), ("$otEligible", s.OvertimeEligible), ("$base", s.BasePay), ("$ot", s.OvertimePay),
-                ("$deferred", s.DeferredOvertimePay), ("$vacationDays", s.VacationDaysPaidOut), ("$vacationPay", s.VacationPayout));
+                ("$deferred", s.DeferredOvertimePay), ("$vacationDays", s.VacationDaysPaidOut), ("$vacationPay", s.VacationPayout),
+                ("$carried", s.VacationDaysCarriedOver), ("$expired", s.VacationDaysExpired));
 
             foreach (var w in s.Weeks)
             {
@@ -161,7 +163,9 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
                 r.Decimal("overtime_pay"),
                 r.Decimal("deferred_overtime_pay"),
                 r.Int("vacation_days_paid_out"),
-                r.Decimal("vacation_payout"));
+                r.Decimal("vacation_payout"),
+                r.Int("vacation_days_carried_over"),
+                r.Int("vacation_days_expired"));
         }, ("$run", runId));
     }
 }

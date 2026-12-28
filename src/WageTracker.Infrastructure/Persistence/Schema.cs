@@ -265,5 +265,28 @@ internal static class Schema
         """,
 
         "ALTER TABLE time_entries ADD COLUMN break_minutes INTEGER NOT NULL DEFAULT 0;",
+
+        """
+        ALTER TABLE settings ADD COLUMN unused_vacation TEXT NOT NULL DEFAULT 'PaidOut';
+        ALTER TABLE pay_statements ADD COLUMN vacation_days_carried_over INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE pay_statements ADD COLUMN vacation_days_expired INTEGER NOT NULL DEFAULT 0;
+        """,
+
+        // Only added to: rows can't be changed or removed, even by the app.
+        """
+        CREATE TABLE change_log (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            changed_at   TEXT NOT NULL,
+            windows_user TEXT NOT NULL,
+            about        TEXT NOT NULL,
+            what         TEXT NOT NULL,
+            before       TEXT NULL,
+            after        TEXT NULL
+        );
+        CREATE TRIGGER change_log_no_update BEFORE UPDATE ON change_log
+        BEGIN SELECT RAISE(ABORT, 'The change history cannot be edited.'); END;
+        CREATE TRIGGER change_log_no_delete BEFORE DELETE ON change_log
+        BEGIN SELECT RAISE(ABORT, 'The change history cannot be edited.'); END;
+        """,
     ];
 }

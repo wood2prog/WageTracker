@@ -50,8 +50,9 @@ code or looking at the screens.
 - [ ] **19. There is no sign-in, and the database isn't encrypted.** Anyone using the Windows account can see and change all
   pay. *Fix:* add an app password with an automatic lock, and encrypt the database (SQLCipher, or a key protected by Windows).
   A password screen without encryption only hides the data. Until then, recommend a separate Windows account and BitLocker.
-- [ ] **20. There is no history of changes.** Edits to hours, pay, and settings leave no trace. *Fix:* add an append-only log
+- [x] **20. There is no history of changes.** Edits to hours, pay, and settings leave no trace. *Fix:* add an append-only log
   of what changed, when, from what, to what, and by which Windows user.
+  *Done 2026-12-28:* File > Change history. Every repository is wrapped in one that records what a write changed, with the time and Windows user. The table refuses edits and deletions, though someone who can open the database file with other tools could still replace the whole file; a password (19) is what prevents that. Changes made before this update aren't in it.
 - [x] **21. Birth date is required but never used.** The form also fills in a date 30 years ago, so a made-up one is easily
   saved. *Fix:* remove it or make it optional and blank.
   *Done 2026-12-28:* Optional and blank. Dates already saved are kept, including any made up by the old form; clear the box to remove one.
@@ -99,9 +100,10 @@ code or looking at the screens.
 - [x] **33. Employee defaults cause mistakes.** Pay starts at $0.00 and saves that way. Hire date starts as today, so last
   week's hours are refused. There is no way to delete an employee added by mistake.
   *Done 2026-12-28:* Pay of zero is refused, the hire date starts blank and has to be chosen, and People has a Delete button for anyone with nothing recorded.
-- [ ] **34. Year-end vacation payout is a surprise.** The period with Dec 31 adds every unused vacation day to gross pay with no
+- [x] **34. Year-end vacation payout is a surprise.** The period with Dec 31 adds every unused vacation day to gross pay with no
   notice. *Fix:* explain it in the check step, and make it a setting, since many companies carry days over.
   *2026-12-28:* The check step explains it. **Still open:** the setting.
+  *Done 2026-12-28:* Settings has **Vacation left at year end**: paid out (as before), carried over, or lost. Someone who leaves is always paid for theirs. The days carried are stored on the statement that closes the year, so reopening that period takes them back.
 - [ ] **35. Restoring a backup means renaming files by hand.** *Fix:* add Restore from backup in the app.
 
 ## Decisions to make first

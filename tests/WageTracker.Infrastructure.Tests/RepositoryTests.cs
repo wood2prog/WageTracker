@@ -92,7 +92,7 @@ public sealed class RepositoryTests : IDisposable
         var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m));
         var period = settings.PeriodContaining(Sunday);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
-        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
+        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null, 0))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
         await repo.AddAsync(run);
 
         var reopening = run.Reopen("Wrong hours", new DateTime(2026, 9, 15, 8, 0, 0));
@@ -240,7 +240,7 @@ public sealed class RepositoryTests : IDisposable
         var settings = await SavedSettingsAsync();
         var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m, overtimeEligible: false));
         var period = settings.PeriodContaining(Sunday);
-        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
+        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null, 0))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);
 
@@ -416,7 +416,7 @@ public sealed class RepositoryTests : IDisposable
         var period = settings.PeriodContaining(Sunday);
         var start = Sunday.AddDays(1).ToDateTime(new TimeOnly(8, 0));
         var entries = Enumerable.Range(0, 5).Select(i => new TimeEntry(Guid.NewGuid(), employee.Id, start.AddDays(i), start.AddDays(i).AddHours(9))).ToList();
-        var statement = PayStatement.Calculate(employee, period, settings, new PayInputs(entries, [], [], null));
+        var statement = PayStatement.Calculate(employee, period, settings, new PayInputs(entries, [], [], null, 0));
         var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [statement], new DateTime(2026, 9, 14, 9, 30, 0), "Acme Tools", [1, 2, 3]);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);

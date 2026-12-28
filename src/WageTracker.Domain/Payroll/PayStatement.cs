@@ -23,7 +23,9 @@ public sealed class PayStatement(
     decimal overtimePay,
     decimal deferredOvertimePay,
     int vacationDaysPaidOut,
-    decimal vacationPayout)
+    decimal vacationPayout,
+    int vacationDaysCarriedOver = 0,
+    int vacationDaysExpired = 0)
 {
     public Guid EmployeeId { get; } = employeeId;
 
@@ -65,6 +67,12 @@ public sealed class PayStatement(
 
     public decimal VacationPayout { get; } = vacationPayout;
 
+    /// <summary>Unused vacation days added to the next year. Only nonzero in the last pay period of the year.</summary>
+    public int VacationDaysCarriedOver { get; } = vacationDaysCarriedOver;
+
+    /// <summary>Unused vacation days that were lost. Only nonzero in the last pay period of the year.</summary>
+    public int VacationDaysExpired { get; } = vacationDaysExpired;
+
     public decimal GrossPay => BasePay + OvertimePay + VacationPayout;
 
     public decimal WorkedHours => Weeks.Sum(w => w.WorkedHours);
@@ -98,7 +106,7 @@ public sealed class PayStatement(
     public static PayStatement Calculate(Employee employee, PayPeriod period, PayrollSettings settings, PayInputs inputs)
     {
         employee = employee.AsOf(period.Start);
-        var (entries, totals, daysOff, previous) = inputs;
+        var (entries, totals, daysOff, previous, _) = inputs;
         if (entries.Any(e => e.EmployeeId != employee.Id) || daysOff.Any(t => t.EmployeeId != employee.Id)
             || totals.Any(w => w.EmployeeId != employee.Id))
             throw new DomainException("All time entries, weekly totals, and time off must belong to the employee being paid.");
@@ -132,7 +140,7 @@ public sealed class PayStatement(
             deferredOvertimePay = 0m;
         }
 
-        var vacationDays = UnusedVacationDaysToPayOut(employee, period, settings, daysOff);
+        var (vacationDays, carriedOver, expired) = SettleVacation(employee, period, settings, inputs);
         var vacationPayout = vacationDays * employee.ResolveTimeOffHours(settings.VacationType) * hourlyRate;
 
         return new PayStatement(
@@ -149,7 +157,9 @@ public sealed class PayStatement(
             Rounding.Money(overtimePay),
             Rounding.Money(deferredOvertimePay),
             vacationDays,
-            Rounding.Money(vacationPayout));
+            Rounding.Money(vacationPayout),
+            carriedOver,
+            expired);
     }
 
     private static WeekSummary SummarizeWeek(
@@ -181,21 +191,35 @@ public sealed class PayStatement(
     }
 
     /// <summary>
-    /// Unused vacation is paid out for the year this period closes, and for the year of the employee's
-    /// end date if they leave during this period.
+    /// What happens to unused vacation in this period. In the period that closes the year, the settings decide. In an employee's
+    /// final period they are paid for every day they have left.
     /// </summary>
-    private static int UnusedVacationDaysToPayOut(
-        Employee employee, PayPeriod period, PayrollSettings settings, IReadOnlyList<CompensatedTimeOff> daysOff)
+    private static (int PaidOut, int CarriedOver, int Expired) SettleVacation(
+        Employee employee, PayPeriod period, PayrollSettings settings, PayInputs inputs)
     {
         if (!employee.GetsCompensatedTimeOff)
-            return 0;
+            return (0, 0, 0);
 
-        var years = new HashSet<int>();
+        var isFinal = employee.EndDate is { } end && period.Contains(end);
+        var (paidOut, carriedOver, expired) = (0, 0, 0);
         if (period.ClosesYear is { } closedYear && employee.IsEmployedOn(new DateOnly(closedYear, 12, 31)))
-            years.Add(closedYear);
-        if (employee.EndDate is { } lastDay && period.Contains(lastDay))
-            years.Add(lastDay.Year);
+        {
+            var left = Left(closedYear);
+            if (settings.UnusedVacation == UnusedVacation.PaidOut
+                || (isFinal && (settings.UnusedVacation == UnusedVacation.CarriedOver || employee.EndDate!.Value.Year == closedYear)))
+                paidOut = left;
+            else if (settings.UnusedVacation == UnusedVacation.CarriedOver)
+                carriedOver = left;
+            else
+                expired = left;
+            if (isFinal && employee.EndDate!.Value.Year == closedYear)
+                return (paidOut, 0, 0);
+        }
+        if (isFinal)
+            paidOut += Left(employee.EndDate!.Value.Year);
+        return (paidOut, carriedOver, expired);
 
-        return years.Sum(year => employee.VacationBalance(year, settings.VacationType, daysOff).Remaining);
+        int Left(int year) => employee.VacationBalance(year, settings.VacationType, inputs.TimeOff,
+            year == period.Start.Year ? inputs.VacationDaysCarriedIn : 0).Remaining;
     }
 }

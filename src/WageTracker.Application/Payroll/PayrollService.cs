@@ -2,6 +2,7 @@ using System.Globalization;
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
 using WageTracker.Application.Settings;
+using WageTracker.Application.TimeOff;
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
@@ -101,8 +102,16 @@ public sealed class PayrollService(
             if (s.VacationDaysPaidOut > 0)
                 Add(PayrollCheckKind.VacationPayout, $"{s.EmployeeName} will be paid {Money(s.VacationPayout)} for {s.VacationDaysPaidOut} unused vacation "
                     + $"{(s.VacationDaysPaidOut == 1 ? "day" : "days")}.", s, figure: s.VacationPayout);
+            if (s.VacationDaysCarriedOver > 0)
+                Add(PayrollCheckKind.VacationYearEnd,
+                    $"{s.EmployeeName} will carry {Days(s.VacationDaysCarriedOver)} into the new year.", s, figure: s.VacationDaysCarriedOver);
+            if (s.VacationDaysExpired > 0)
+                Add(PayrollCheckKind.VacationYearEnd,
+                    $"{s.EmployeeName} will lose {Days(s.VacationDaysExpired)} at the end of the year.", s, figure: s.VacationDaysExpired);
         }
         return checks;
+
+        static string Days(int days) => $"{days} unused vacation {(days == 1 ? "day" : "days")}";
 
         void Add(PayrollCheckKind kind, string message, PayStatementDto? about = null, WeekDto? week = null, decimal figure = 0)
         {
@@ -270,7 +279,8 @@ public sealed class PayrollService(
         var totals = await weeklyTotals.ListForEmployeeAsync(employee.Id, period.Start, period.End);
         // From January 1 so the vacation payout can count the days used that year.
         var daysOff = await timeOff.ListForEmployeeAsync(employee.Id, new DateOnly(period.Start.Year, 1, 1), period.End);
-        return PayStatement.Calculate(employee, period, current, new PayInputs(entries, totals, daysOff, previous));
+        var carriedIn = await runs.DaysCarriedIntoAsync(period.Start.Year, employee, current, timeOff);
+        return PayStatement.Calculate(employee, period, current, new PayInputs(entries, totals, daysOff, previous, carriedIn));
     }
 
     /// <summary>

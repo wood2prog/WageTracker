@@ -182,7 +182,7 @@ internal sealed class HomeView : UserControl, IView
                 if (await EmployeesView.EditAsync(this, _employees, id, payChangeStart: start))
                     await GoAsync(PathStep.Check);
                 break;
-            case { Kind: PayrollCheckKind.VacationPayout, EmployeeId: { } id }:
+            case { Kind: PayrollCheckKind.VacationPayout or PayrollCheckKind.VacationYearEnd, EmployeeId: { } id }:
                 await EditTimeAsync(id, start, PathStep.Check);
                 break;
             case { EmployeeId: { } id, WeekStart: { } week }:

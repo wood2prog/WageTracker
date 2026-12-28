@@ -9,7 +9,7 @@ public class PayrollRunTests
     private static readonly PayPeriod Period = Settings().PeriodContaining(Sunday);
 
     private static PayStatement Statement() =>
-        PayStatement.Calculate(Hourly(), Period, Settings(), new PayInputs([], [], [], null));
+        PayStatement.Calculate(Hourly(), Period, Settings(), new PayInputs([], [], [], null, 0));
 
     private static PayrollRun Lock(PayPeriod period, params PayStatement[] statements) =>
         PayrollRun.Lock(period, new DateOnly(2026, 10, 10), statements, new DateTime(2026, 9, 14, 9, 0, 0), null, null);

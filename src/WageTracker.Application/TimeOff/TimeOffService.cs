@@ -1,6 +1,7 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
 using WageTracker.Application.Settings;
+using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Domain.TimeOff;
@@ -56,10 +57,25 @@ public sealed class TimeOffService(
         await runs.EnsureCanChangeAsync(date);
 
         var sameYear = await timeOff.ListForEmployeeAsync(employeeId, new DateOnly(date.Year, 1, 1), new DateOnly(date.Year, 12, 31));
-        var booked = employee.BookTimeOff(date, current.GetTimeOffType(timeOffTypeId), sameYear, current.Holidays);
+        var carriedIn = await runs.DaysCarriedIntoAsync(date.Year, employee, current, timeOff);
+        var booked = employee.BookTimeOff(date, current.GetTimeOffType(timeOffTypeId), sameYear, current.Holidays, carriedIn);
+        await EnsureNextYearIsCoveredAsync(employee, current, booked);
 
         await timeOff.AddAsync(booked);
         return TimeOffDto.From(booked, employee, current);
+    }
+
+    /// <summary>Refuses a vacation day that was going to be carried over and is already booked next year.</summary>
+    private async Task EnsureNextYearIsCoveredAsync(Employee employee, PayrollSettings current, CompensatedTimeOff booked)
+    {
+        var nextYear = booked.Date.Year + 1;
+        if (booked.TimeOffTypeId != current.VacationType.Id || current.UnusedVacation != UnusedVacation.CarriedOver)
+            return;
+        var carried = await runs.DaysCarriedIntoAsync(nextYear, employee, current, timeOff);
+        var nextYearsDays = await timeOff.ListForEmployeeAsync(employee.Id, new DateOnly(nextYear, 1, 1), new DateOnly(nextYear, 12, 31));
+        if (carried > 0 && employee.VacationBalance(nextYear, current.VacationType, nextYearsDays, carried).Remaining == 0)
+            throw new DomainException($"{employee.FullName} has already booked every vacation day they can carry into {nextYear}. " +
+                "Cancel one of those first.");
     }
 
     public async Task CancelAsync(Guid id)

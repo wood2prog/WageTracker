@@ -21,12 +21,14 @@ public sealed class PayrollSettings
         HolidayCalendar holidays,
         decimal overtimeThresholdHours = DefaultOvertimeThresholdHours,
         bool timeOffCountsTowardOvertime = true,
-        DateOnly? scheduleEffectiveFrom = null)
+        DateOnly? scheduleEffectiveFrom = null,
+        UnusedVacation unusedVacation = UnusedVacation.PaidOut)
     {
         ChangeSchedule(schedule, scheduleEffectiveFrom);
         SetPayoutDayOfMonth(payoutDayOfMonth);
         SetOvertimeThresholdHours(overtimeThresholdHours);
         TimeOffCountsTowardOvertime = timeOffCountsTowardOvertime;
+        UnusedVacation = unusedVacation;
         Holidays = holidays;
 
         _timeOffTypes = timeOffTypes.ToList();
@@ -66,6 +68,9 @@ public sealed class PayrollSettings
     /// every hour over the threshold is overtime, however it was earned.
     /// </summary>
     public bool TimeOffCountsTowardOvertime { get; private set; }
+
+    /// <summary>What happens to vacation days left at the end of the year.</summary>
+    public UnusedVacation UnusedVacation { get; private set; }
 
     public IReadOnlyList<TimeOffType> TimeOffTypes => _timeOffTypes;
 
@@ -133,6 +138,8 @@ public sealed class PayrollSettings
     }
 
     public void SetTimeOffCountsTowardOvertime(bool counts) => TimeOffCountsTowardOvertime = counts;
+
+    public void SetUnusedVacation(UnusedVacation choice) => UnusedVacation = choice;
 
     public TimeOffType AddTimeOffType(string name, decimal defaultHoursPerDay)
     {

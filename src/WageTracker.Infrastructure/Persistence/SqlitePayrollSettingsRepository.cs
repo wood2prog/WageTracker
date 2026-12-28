@@ -19,6 +19,7 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
             PayoutDay = r.Int("payout_day_of_month"),
             Threshold = r.Decimal("overtime_threshold_hours"),
             TimeOffCounts = r.Bool("time_off_counts_toward_overtime"),
+            UnusedVacation = r.Enum<UnusedVacation>("unused_vacation"),
         })).SingleOrDefault();
         if (row is null)
             return null;
@@ -44,7 +45,7 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
         };
 
         return new PayrollSettings(schedule, row.PayoutDay, types, new HolidayCalendar(holidays),
-            row.Threshold, row.TimeOffCounts, row.EffectiveFrom);
+            row.Threshold, row.TimeOffCounts, row.EffectiveFrom, row.UnusedVacation);
     }
 
     public async Task SaveAsync(PayrollSettings settings)
@@ -54,16 +55,18 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
 
         connection.Execute(tx, """
             INSERT INTO settings (id, frequency, biweekly_anchor, schedule_effective_from, payout_day_of_month,
-                overtime_threshold_hours, time_off_counts_toward_overtime)
-            VALUES (1, $frequency, $anchor, $effective, $payoutDay, $threshold, $counts)
+                overtime_threshold_hours, time_off_counts_toward_overtime, unused_vacation)
+            VALUES (1, $frequency, $anchor, $effective, $payoutDay, $threshold, $counts, $unusedVacation)
             ON CONFLICT (id) DO UPDATE SET frequency = excluded.frequency, biweekly_anchor = excluded.biweekly_anchor,
                 schedule_effective_from = excluded.schedule_effective_from, payout_day_of_month = excluded.payout_day_of_month,
                 overtime_threshold_hours = excluded.overtime_threshold_hours,
-                time_off_counts_toward_overtime = excluded.time_off_counts_toward_overtime
+                time_off_counts_toward_overtime = excluded.time_off_counts_toward_overtime,
+                unused_vacation = excluded.unused_vacation
             """,
             ("$frequency", settings.Schedule.Frequency), ("$anchor", settings.Schedule.Anchor),
             ("$effective", settings.ScheduleEffectiveFrom), ("$payoutDay", settings.PayoutDayOfMonth),
-            ("$threshold", settings.OvertimeThresholdHours), ("$counts", settings.TimeOffCountsTowardOvertime));
+            ("$threshold", settings.OvertimeThresholdHours), ("$counts", settings.TimeOffCountsTowardOvertime),
+            ("$unusedVacation", settings.UnusedVacation));
 
         // Types are never deleted (days off refer to them), so they are upserted.
         for (var i = 0; i < settings.TimeOffTypes.Count; i++)

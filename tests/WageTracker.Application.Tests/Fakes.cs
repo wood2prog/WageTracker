@@ -273,6 +273,6 @@ internal sealed class TestApp
     {
         var (payroll, name, logo) = await SettingsService.GetGeneralAsync();
         return (await SettingsService.SaveGeneralAsync(new GeneralSettingsInput(schedule, payroll.PayoutDayOfMonth, payroll.OvertimeThresholdHours,
-            payroll.TimeOffCountsTowardOvertime, name, logo))).Payroll;
+            payroll.TimeOffCountsTowardOvertime, payroll.UnusedVacation, name, logo))).Payroll;
     }
 }

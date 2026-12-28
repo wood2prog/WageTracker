@@ -70,7 +70,7 @@ public class PayTermsTests
         var entries = WorkWeek(ada, 9m).Concat(WorkWeek(ada, 9m, Sunday.AddDays(7))).ToList();
 
         decimal Gross(DateOnly day) => PayStatement.Calculate(
-            ada, settings.PeriodContaining(day), settings, new PayInputs(entries, [], [], null)).GrossPay;
+            ada, settings.PeriodContaining(day), settings, new PayInputs(entries, [], [], null, 0)).GrossPay;
 
         Assert.Equal(40m * 20m + 5m * 30m, Gross(Sunday));
         Assert.Equal(40m * 30m + 5m * 60m, Gross(Sunday.AddDays(7)));

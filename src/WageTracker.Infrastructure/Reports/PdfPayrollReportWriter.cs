@@ -64,6 +64,11 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
         if (s.DeferredOvertimePay > 0)
             section.Item().Text($"Overtime earned in this pay period and paid in the next: {Money(s.DeferredOvertimePay)}").Italic();
 
+        if (s.VacationDaysCarriedOver > 0)
+            section.Item().Text($"Unused vacation days carried into the new year: {s.VacationDaysCarriedOver}").Italic();
+        if (s.VacationDaysExpired > 0)
+            section.Item().Text($"Unused vacation days that ended with the year: {s.VacationDaysExpired}").Italic();
+
         section.Item().Table(table =>
         {
             table.ColumnsDefinition(c =>

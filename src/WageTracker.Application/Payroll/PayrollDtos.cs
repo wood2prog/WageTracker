@@ -38,6 +38,8 @@ public sealed record PayStatementDto(
     int VacationDaysPaidOut,
     decimal VacationPayout,
     decimal GrossPay,
+    int VacationDaysCarriedOver,
+    int VacationDaysExpired,
     IReadOnlyList<WeekDto> Weeks)
 {
     /// <summary>All hours paid for: for salary, the hours the salary covers rather than the hours recorded.</summary>
@@ -60,6 +62,8 @@ public sealed record PayStatementDto(
         s.VacationDaysPaidOut,
         s.VacationPayout,
         s.GrossPay,
+        s.VacationDaysCarriedOver,
+        s.VacationDaysExpired,
         s.Weeks.Select(w => WeekDto.From(w, s)).ToList());
 }
 
@@ -86,6 +90,9 @@ public enum PayrollCheckKind
     NoHours,
     LongWeek,
     VacationPayout,
+
+    /// <summary>Unused vacation is carried over or lost at the end of the year.</summary>
+    VacationYearEnd,
 }
 
 /// <summary>Something worth a second look before a pay period is finalized.</summary>

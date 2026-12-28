@@ -61,7 +61,7 @@ public class EmploymentDatesTests
         var employee = Salaried(52_000m, hired: Wednesday);
         var settings = Settings();
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null));
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null, 0));
 
         Assert.Equal(600m, statement.BasePay); // Wednesday–Friday: 3/5 of 1000
     }
@@ -73,7 +73,7 @@ public class EmploymentDatesTests
         var settings = Settings();
         settings.Holidays.Add("Labor Day", HolidayRule.NthWeekday(9, DayOfWeek.Monday, 1)); // Monday Sept 7
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null));
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null, 0));
 
         Assert.Equal(0m, statement.TimeOffHours);
     }
@@ -85,7 +85,7 @@ public class EmploymentDatesTests
         var settings = Settings();
         var used = new[] { DayOff(employee, new DateOnly(2026, 3, 2), settings.VacationType), DayOff(employee, new DateOnly(2026, 3, 3), settings.VacationType) };
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], used, null));
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], used, null, 0));
 
         Assert.Equal(8, statement.VacationDaysPaidOut);
         Assert.Equal(8m * 10m * 20m, statement.VacationPayout);
@@ -97,7 +97,7 @@ public class EmploymentDatesTests
         var employee = Salaried(52_000m, overtimeEligible: true, ended: Sunday.AddDays(6));
         var settings = Settings();
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs(WorkWeek(employee, 9m), [], [], null));
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs(WorkWeek(employee, 9m), [], [], null, 0));
 
         Assert.Equal(0m, statement.DeferredOvertimePay);
         Assert.Equal(187.50m, statement.OvertimePay);

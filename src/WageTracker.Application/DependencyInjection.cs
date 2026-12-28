@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
+using WageTracker.Application.History;
 using WageTracker.Application.Payroll;
 using WageTracker.Application.Reports;
 using WageTracker.Application.Settings;
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddTransient<SettingsService>();
         services.AddTransient<PreferencesService>();
         services.AddTransient<HolidayService>();
+        services.AddTransient<HistoryService>();
         services.AddTransient<BackupService>();
         services.AddTransient<PayrollService>();
         services.AddTransient<ReportService>();

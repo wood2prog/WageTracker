@@ -81,8 +81,9 @@ public sealed record EmployeeDto(
         new Dictionary<Guid, decimal>(e.TimeOffHours.Entries));
 }
 
-public sealed record VacationBalanceDto(Guid EmployeeId, int Year, int Permitted, int Used, int Remaining)
+/// <param name="CarriedIn">Days left from the year before, on top of the permitted ones.</param>
+public sealed record VacationBalanceDto(Guid EmployeeId, int Year, int Permitted, int Used, int Remaining, int CarriedIn)
 {
     internal static VacationBalanceDto From(Guid employeeId, VacationBalance b) =>
-        new(employeeId, b.Year, b.Permitted, b.Used, b.Remaining);
+        new(employeeId, b.Year, b.Permitted, b.Used, b.Remaining, b.CarriedIn);
 }
