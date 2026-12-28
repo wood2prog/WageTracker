@@ -27,6 +27,8 @@ internal sealed class InMemoryEmployees : IEmployeeRepository
     public Task AddAsync(Employee employee) { Items.Add(employee.Id, employee); return Task.CompletedTask; }
 
     public Task UpdateAsync(Employee employee) { Items[employee.Id] = employee; return Task.CompletedTask; }
+
+    public Task RemoveAsync(Guid id) { Items.Remove(id); return Task.CompletedTask; }
 }
 
 internal sealed class InMemoryTimeEntries : ITimeEntryRepository
@@ -107,6 +109,9 @@ internal sealed class InMemoryRuns : IPayrollRunRepository
 
     public Task<PayrollRun?> GetOldestUnsentAsync() =>
         Task.FromResult(Items.Where(r => r.IsLocked && r.SentAt is null).MinBy(r => r.Period.Start));
+
+    public Task<bool> HasStatementForAsync(Guid employeeId) =>
+        Task.FromResult(Items.Any(r => r.StatementFor(employeeId) is not null));
 
     public Task AddAsync(PayrollRun run) { Items.Add(run); return Task.CompletedTask; }
 

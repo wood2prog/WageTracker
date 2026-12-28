@@ -235,5 +235,13 @@ internal static class Schema
             PRIMARY KEY (period_start, check_key)
         );
         """,
+
+        // The birth date became optional. SQLite can't drop NOT NULL from a column, so a new column takes its place.
+        """
+        ALTER TABLE employees ADD COLUMN optional_birth_date TEXT NULL;
+        UPDATE employees SET optional_birth_date = birth_date;
+        ALTER TABLE employees DROP COLUMN birth_date;
+        ALTER TABLE employees RENAME COLUMN optional_birth_date TO birth_date;
+        """,
     ];
 }

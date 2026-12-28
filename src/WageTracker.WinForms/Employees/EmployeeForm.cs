@@ -10,9 +10,9 @@ internal sealed class EmployeeForm : DialogForm
     private readonly Func<EmployeeInput, Task> _save;
     private readonly TextBox _firstName = new() { Width = 220 };
     private readonly TextBox _lastName = new() { Width = 220 };
-    private readonly DateTimePicker _birthDate = Build.DatePicker();
-    private readonly DateTimePicker _hireDate = Build.DatePicker();
-    private readonly DateTimePicker _endDate = Build.DatePicker(180);
+    private readonly OptionalDatePicker _birthDate = new();
+    private readonly OptionalDatePicker _hireDate = new();
+    private readonly OptionalDatePicker _endDate = new();
     private readonly ComboBox _employmentType = Build.DropDown(140);
     private readonly ComboBox _compensationType = Build.DropDown(140);
     private readonly NumericUpDown _amount = Build.Number(0, 100_000_000, places: 2, width: 140);
@@ -39,14 +39,15 @@ internal sealed class EmployeeForm : DialogForm
         _timeRecording.SetChoices([
             new("Daily (start and end times)", TimeRecording.Daily),
             new Choice<TimeRecording>("Weekly (one total per week)", TimeRecording.Weekly)]);
-        _endDate.ShowCheckBox = true;
 
         Field("First name", _firstName);
         Field("Last name", _lastName);
-        Field("Birth date", _birthDate);
         Field("Hire date", _hireDate);
+        Note("The first day they worked for you. Hours before it can't be entered.");
         Field("Last day", _endDate);
-        Note("Tick the box to set the last day worked. Leave it clear while the employee is still employed.");
+        Note("Leave this blank while they still work for you.");
+        Field("Birth date", _birthDate);
+        Note("Optional. It isn't used to figure pay.");
         Field("Employment", _employmentType);
         Note("Only full-time employees get holidays, vacation, and other paid time off.");
         Field("Pay type", _compensationType);
@@ -70,13 +71,8 @@ internal sealed class EmployeeForm : DialogForm
         Field("Enter hours", _timeRecording);
         Note("Daily: record each shift's start and end. Weekly: enter the total hours worked each week, such as from a timesheet.");
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
         if (existing is null)
         {
-            _birthDate.SetDate(today.AddYears(-30));
-            _hireDate.SetDate(today);
-            _endDate.SetDate(today);
-            _endDate.Checked = false;
             _employmentType.Select(EmploymentType.FullTime);
             _compensationType.Select(CompensationType.Hourly);
             _overtimePercentage.Value = 50;
@@ -87,10 +83,9 @@ internal sealed class EmployeeForm : DialogForm
         {
             _firstName.Text = existing.FirstName;
             _lastName.Text = existing.LastName;
-            _birthDate.SetDate(existing.BirthDate);
-            _hireDate.SetDate(existing.HireDate);
-            _endDate.SetDate(existing.EndDate ?? today);
-            _endDate.Checked = existing.EndDate is not null;
+            _birthDate.Date = existing.BirthDate;
+            _hireDate.Date = existing.HireDate;
+            _endDate.Date = existing.EndDate;
             _employmentType.Select(existing.EmploymentType);
             _compensationType.Select(existing.CompensationType);
             _amount.Value = existing.CompensationAmount;
@@ -105,9 +100,9 @@ internal sealed class EmployeeForm : DialogForm
     protected override Task SaveAsync() => _save(new EmployeeInput(
         _firstName.Text,
         _lastName.Text,
-        _birthDate.ToDateOnly(),
-        _hireDate.ToDateOnly(),
-        _endDate.Checked ? _endDate.ToDateOnly() : null,
+        _birthDate.Date,
+        _hireDate.Date ?? throw new InputException("Choose the hire date: the first day they worked for you."),
+        _endDate.Date,
         _employmentType.SelectedValue<EmploymentType>(),
         _compensationType.SelectedValue<CompensationType>(),
         _amount.Value,

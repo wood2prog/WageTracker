@@ -10,7 +10,7 @@ public sealed class Employee
     public Employee(
         string firstName,
         string lastName,
-        DateOnly birthDate,
+        DateOnly? birthDate,
         DateOnly hireDate,
         EmploymentType employmentType,
         Compensation compensation,
@@ -25,7 +25,7 @@ public sealed class Employee
         Guid id,
         string firstName,
         string lastName,
-        DateOnly birthDate,
+        DateOnly? birthDate,
         DateOnly hireDate,
         DateOnly? endDate,
         EmploymentType employmentType,
@@ -51,7 +51,8 @@ public sealed class Employee
 
     public string FullName => $"{FirstName} {LastName}";
 
-    public DateOnly BirthDate { get; private set; }
+    /// <summary>Optional, since pay doesn't depend on it.</summary>
+    public DateOnly? BirthDate { get; private set; }
 
     /// <summary>The first day of employment.</summary>
     public DateOnly HireDate { get; private set; }
@@ -88,6 +89,34 @@ public sealed class Employee
     /// <summary>Only full-time employees get compensated time off (holidays, vacation, and the like).</summary>
     public bool GetsCompensatedTimeOff => EmploymentType == EmploymentType.FullTime;
 
+    /// <summary>
+    /// Adds a new employee. Unlike the constructors, which also load saved employees, this refuses pay of zero and a birth
+    /// date on or after the hire date.
+    /// </summary>
+    public static Employee Hire(
+        string firstName,
+        string lastName,
+        DateOnly? birthDate,
+        DateOnly hireDate,
+        DateOnly? endDate,
+        PayTerms payTerms,
+        int vacationDaysPermitted,
+        TimeRecording timeRecording)
+    {
+        var employee = new Employee(Guid.NewGuid(), firstName, lastName, null, hireDate, endDate, payTerms.EmploymentType,
+            payTerms.Compensation, payTerms.OvertimePercentage, vacationDaysPermitted);
+        employee.ChangeBirthDate(birthDate);
+        employee.EnsurePaid(payTerms);
+        employee.ChangeTimeRecording(timeRecording);
+        return employee;
+    }
+
+    private void EnsurePaid(PayTerms terms)
+    {
+        if (terms.Compensation.Amount <= 0)
+            throw new DomainException($"Enter {FullName}'s pay. It must be more than zero.");
+    }
+
     public void Rename(string firstName, string lastName)
     {
         if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName))
@@ -96,7 +125,13 @@ public sealed class Employee
         LastName = lastName.Trim();
     }
 
-    public void ChangeBirthDate(DateOnly birthDate) => BirthDate = birthDate;
+    /// <param name="birthDate">The new birth date, or null if it isn't recorded.</param>
+    public void ChangeBirthDate(DateOnly? birthDate)
+    {
+        if (birthDate != BirthDate && birthDate >= HireDate)
+            throw new DomainException("The birth date must be before the hire date.");
+        BirthDate = birthDate;
+    }
 
     /// <param name="endDate">The last day worked, or null while still employed.</param>
     public void ChangeEmploymentDates(DateOnly hireDate, DateOnly? endDate)
@@ -139,6 +174,7 @@ public sealed class Employee
     /// </summary>
     public void ChangePayTerms(PayTerms terms, DateOnly startingOn)
     {
+        EnsurePaid(terms);
         var dayBefore = startingOn.AddDays(-1);
         var before = PayTermsOn(dayBefore);
         _pastPayTerms.RemoveAll(p => p.Through >= dayBefore);

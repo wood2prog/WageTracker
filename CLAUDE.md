@@ -37,6 +37,7 @@ Layout:
   - `MainForm`: a File menu (Settings, open reports/backups/error log folders) and buttons that switch between the pages `HomeView` (This pay period), `EmployeesView` (People), and `PayrollView` (Past pay periods: preview, finalize, reopen, mark as sent, and a report drop-down with a Create button). Each page implements `IView` and reloads when selected. `TimeView` (one employee's work week: time entries, or the weekly total for weekly employees) opens in a `TimeForm` window.
   - `Home/`: the guided path. `HomeView` loads `PayrollService.GetPathAsync`, decides which step can open, and does the work; `HoursStep`, `CheckStep`, `ApproveStep`, and `SendStep` (all `StepPage`) only show things and raise events. `PathBar` draws the steps, and `PayMath` explains a statement in sentences. Before leaving the hours step, call `CommitAsync`, which saves the cell being typed in.
   - `Setup/`: the first-time wizard, built from the same `StepPage` and `PathBar`. `SetupForm` saves the schedule, payday, and holidays together through `InitializeAsync` when the holidays step is left; the people step then adds employees one at a time. The holidays offered are `CommonHoliday.All` in the domain.
+  - Use `Common/OptionalDatePicker` for a date the user has to choose or can leave out. It starts blank instead of showing today.
   - Colors come from `Common/Theme.cs`, which follows high contrast mode. Open files, folders, and emails through `Common/Shell.cs`, so tests can record it.
   - `Settings/SettingsForm`: the General tab is edited and saved as a whole through `SaveGeneralAsync`. Time-off types and holidays save on each change.
   - Forms are laid out in code, not the designer, using the helpers in `Common/Build.cs`. Dialogs derive from `DialogForm`, whose OK button runs `SaveAsync` and stays open if it throws. Wrap service calls in `Ui.RunAsync`, which shows the message for the expected exceptions (plus the UI's own `InputException`). `Ui.ShowError` writes any other exception to `Ui.ErrorLog`, which tests leave unset. All message boxes go through `Ui.MessageBoxShow` so tests can record them.
@@ -92,7 +93,9 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - Each backup is a consistent SQLite online-backup copy named `WageTracker yyyy-MM-dd HH-mm-ss.db`, saved in `Documents\WageTracker Backups`.
   - A backup identical to the newest one is skipped. One that fails SQLite's integrity check is discarded, and nothing is deleted.
   - Pruning keeps every backup from the newest day, the last one of each of the configured number of days, and the last one of each of 8 weeks and 12 months. Only files whose names match that exact pattern are ever deleted.
-- **Employee**: first and last name, birthdate, hire date, optional end date, full-time or part-time, overtime percentage, vacation days permitted, and more fields to come.
+- **Employee**: first and last name, optional birthdate, hire date, optional end date, full-time or part-time, overtime percentage, vacation days permitted, and more fields to come.
+  - New employees go through `Employee.Hire`, which refuses pay of zero; so does `ChangePayTerms`. The constructors don't, because earlier versions saved it.
+  - `EmployeeService.DeleteAsync` is for someone added by mistake. It refuses anyone with hours, days off, or a statement in a locked run.
 - **Employment dates**:
   - Both the hire date and the end date are inclusive.
   - Time entries and time off outside employment are refused. An entry that ends exactly at midnight after the last day is allowed.

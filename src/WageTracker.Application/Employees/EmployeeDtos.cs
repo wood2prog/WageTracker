@@ -3,6 +3,7 @@ using WageTracker.Domain.TimeOff;
 
 namespace WageTracker.Application.Employees;
 
+/// <param name="BirthDate">Optional.</param>
 /// <param name="EndDate">The last day worked, or null while still employed.</param>
 /// <param name="CompensationAmount">The hourly rate, or the annual salary.</param>
 /// <param name="SalariedOvertimeEligible">Ignored for hourly employees, who always earn overtime.</param>
@@ -14,7 +15,7 @@ namespace WageTracker.Application.Employees;
 public sealed record EmployeeInput(
     string FirstName,
     string LastName,
-    DateOnly BirthDate,
+    DateOnly? BirthDate,
     DateOnly HireDate,
     DateOnly? EndDate,
     EmploymentType EmploymentType,
@@ -45,7 +46,7 @@ public sealed record EmployeeDto(
     string FirstName,
     string LastName,
     string FullName,
-    DateOnly BirthDate,
+    DateOnly? BirthDate,
     DateOnly HireDate,
     DateOnly? EndDate,
     EmploymentType EmploymentType,

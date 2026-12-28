@@ -15,8 +15,90 @@ public class PaySafetyTests
         e.FirstName, e.LastName, e.BirthDate, e.HireDate, e.EndDate, e.EmploymentType, e.CompensationType, e.CompensationAmount,
         e.OvertimeEligible, e.OvertimePercentage, e.VacationDaysPermitted, e.TimeRecording);
 
+    private static Employee SavedWithoutPay() =>
+        new("Ada", "Lovelace", null, new DateOnly(2020, 1, 1), EmploymentType.FullTime, Compensation.Hourly(0m), 50m, 10);
+
     private static async Task<decimal> GrossAsync(TestApp app, DateOnly date) =>
         (await app.PayrollService.GetRunAsync(date)).Statements.Single().GrossPay;
+
+    // Adding and deleting
+
+    [Fact]
+    public async Task Pay_of_zero_is_refused_when_adding_or_changing_pay()
+    {
+        var app = new TestApp();
+        await Assert.ThrowsAsync<DomainException>(() => app.AddHourlyAsync(rate: 0m));
+        await Assert.ThrowsAsync<DomainException>(() => app.AddSalariedAsync(annual: 0m));
+        Assert.Empty(app.Employees.Items);
+
+        var ada = await app.AddHourlyAsync();
+        await Assert.ThrowsAsync<DomainException>(() =>
+            app.EmployeeService.UpdateAsync(ada.Id, Input(ada) with { CompensationAmount = 0m }));
+        Assert.Equal(20m, (await app.EmployeeService.GetAsync(ada.Id)).CompensationAmount);
+    }
+
+    [Fact]
+    public async Task Someone_already_saved_with_no_pay_can_still_be_edited()
+    {
+        var app = new TestApp();
+        var saved = SavedWithoutPay();
+        await app.Employees.AddAsync(saved);
+
+        var input = Input(await app.EmployeeService.GetAsync(saved.Id));
+        await app.EmployeeService.UpdateAsync(saved.Id, input with { LastName = "King" });
+        await app.EmployeeService.UpdateAsync(saved.Id, input with { CompensationAmount = 20m });
+
+        Assert.Equal(20m, saved.Compensation.Amount);
+    }
+
+    [Fact]
+    public async Task The_birth_date_is_optional_but_must_be_before_the_hire_date()
+    {
+        var app = new TestApp();
+        var ada = await app.AddHourlyAsync();
+
+        Assert.Null((await app.EmployeeService.UpdateAsync(ada.Id, Input(ada) with { BirthDate = null })).BirthDate);
+        await Assert.ThrowsAsync<DomainException>(() =>
+            app.EmployeeService.UpdateAsync(ada.Id, Input(ada) with { BirthDate = ada.HireDate }));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            app.EmployeeService.CreateAsync(Input(ada) with { BirthDate = ada.HireDate }));
+    }
+
+    [Fact]
+    public async Task Only_someone_with_nothing_recorded_can_be_deleted()
+    {
+        var app = new TestApp();
+        var mistake = await app.AddHourlyAsync();
+        await app.EmployeeService.DeleteAsync(mistake.Id);
+        Assert.Empty(app.Employees.Items);
+
+        var daily = await app.AddHourlyAsync();
+        await app.WorkWeekAsync(daily.Id, 8m);
+        var weekly = await app.AddHourlyAsync(recording: TimeRecording.Weekly);
+        await app.TimeEntryService.SetWeeklyHoursAsync(weekly.Id, Sunday, 40m);
+        var away = await app.AddHourlyAsync();
+        await app.TimeOffService.BookAsync(away.Id, Sunday.AddDays(2), app.CurrentSettings.VacationType.Id);
+
+        foreach (var id in new[] { daily.Id, weekly.Id, away.Id })
+            await Assert.ThrowsAsync<DomainException>(() => app.EmployeeService.DeleteAsync(id));
+        Assert.Equal(3, app.Employees.Items.Count);
+    }
+
+    [Fact]
+    public async Task Someone_paid_in_a_finalized_period_cannot_be_deleted_even_without_hours()
+    {
+        var app = new TestApp();
+        var ada = await app.AddHourlyAsync();
+        await app.WorkWeekAsync(ada.Id, 8m);
+        var grace = await app.AddSalariedAsync();
+        await app.PayrollService.FinalizeAsync(Sunday);
+
+        await Assert.ThrowsAsync<DomainException>(() => app.EmployeeService.DeleteAsync(grace.Id));
+
+        await app.PayrollService.ReopenAsync(Sunday, "Grace was added by mistake");
+        await app.EmployeeService.DeleteAsync(grace.Id);
+        Assert.Equal(ada.Id, Assert.Single(app.Employees.Items).Key);
+    }
 
     // Last day and hire date
 
@@ -123,7 +205,8 @@ public class PaySafetyTests
     public async Task Checking_a_period_points_out_missing_hours_zero_pay_and_long_weeks()
     {
         var app = new TestApp();
-        var ada = await app.AddHourlyAsync(rate: 0m);
+        var ada = SavedWithoutPay(); // no longer allowed, but earlier versions saved it
+        await app.Employees.AddAsync(ada);
         await app.WorkWeekAsync(ada.Id, 13m);
         await app.PayrollService.FinalizeAsync(Sunday);
 

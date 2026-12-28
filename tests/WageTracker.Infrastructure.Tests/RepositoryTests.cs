@@ -247,6 +247,8 @@ public sealed class RepositoryTests : IDisposable
         await repo.AddAsync(run);
 
         Assert.False((await repo.GetByPeriodStartAsync(Sunday))!.StatementFor(employee.Id)!.OvertimeEligible);
+        Assert.True(await repo.HasStatementForAsync(employee.Id));
+        Assert.False(await repo.HasStatementForAsync(Guid.NewGuid()));
     }
 
     [Fact]
@@ -327,6 +329,52 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal([1, 2, 3], run.CompanyLogo);
         Assert.Equal(run.LockedAt, run.SentAt); // finalized before sending was tracked
         Assert.Null(await new SqlitePayrollRunRepository(_db.Factory).GetOldestUnsentAsync());
+    }
+
+    [Fact]
+    public async Task Upgrading_keeps_birth_dates_and_makes_them_optional()
+    {
+        Directory.CreateDirectory(_db.Folder);
+        await using (var v8 = new SqliteConnection($"Data Source={_db.Options.DatabasePath};Pooling=False"))
+        {
+            await v8.OpenAsync();
+            using var command = v8.CreateCommand();
+            command.CommandText = string.Join(";", Schema.Migrations[..8]) + """
+                ;
+                PRAGMA user_version = 8;
+                INSERT INTO employees (id, first_name, last_name, birth_date, hire_date, employment_type, compensation_type,
+                    compensation_amount, overtime_eligible, overtime_percentage, vacation_days_permitted)
+                VALUES ('00000000-0000-0000-0000-00000000000a', 'Ada', 'Lovelace', '1990-12-10', '2020-01-01', 'FullTime', 'Hourly', '20', 1, '50', 10);
+                INSERT INTO time_entries VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a',
+                    '2026-09-07T08:00:00.0000000', '2026-09-07T16:00:00.0000000');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        var repo = new SqliteEmployeeRepository(_db.Factory);
+        var ada = Assert.Single(await repo.ListAsync());
+        Assert.Equal(new DateOnly(1990, 12, 10), ada.BirthDate);
+        Assert.Single(await new SqliteTimeEntryRepository(_db.Factory).ListForEmployeeAsync(ada.Id, DateTime.MinValue, DateTime.MaxValue));
+
+        ada.ChangeBirthDate(null);
+        await repo.UpdateAsync(ada);
+        Assert.Null((await repo.GetAsync(ada.Id))!.BirthDate);
+    }
+
+    [Fact]
+    public async Task Removing_an_employee_removes_their_own_hours_and_past_pay()
+    {
+        var settings = await SavedSettingsAsync();
+        var employee = await SavedEmployeeAsync(Compensation.Hourly(20m));
+        var repo = new SqliteEmployeeRepository(_db.Factory);
+        employee.TimeOffHours.Set(settings.VacationType.Id, 6m);
+        employee.ChangePayTerms(new PayTerms(EmploymentType.FullTime, Compensation.Hourly(25m), 50m), Sunday);
+        await repo.UpdateAsync(employee);
+
+        await repo.RemoveAsync(employee.Id);
+
+        Assert.Empty(await repo.ListAsync());
+        await repo.AddAsync(employee); // would fail if its hours or past pay were left behind
     }
 
     [Fact]

@@ -82,8 +82,7 @@ public sealed class SmokeTests : IDisposable
 
             WithDialog("Add employee", dialog =>
             {
-                var names = Descendants(dialog).OfType<TextBox>().Where(t => t.Parent is TableLayoutPanel).ToList();
-                (names[0].Text, names[1].Text) = ("Ada", "Lovelace");
+                FillInPerson(dialog);
                 Click(dialog, "OK");
             }, () => Click(people, "Add a person..."));
             PumpUntil(() => HasButton(people, "Start using WageTracker"));
@@ -294,8 +293,7 @@ public sealed class SmokeTests : IDisposable
 
             WithDialog("Add employee", dialog =>
             {
-                var names = Descendants(dialog).OfType<TextBox>().Where(t => t.Parent is TableLayoutPanel).ToList();
-                (names[0].Text, names[1].Text) = ("Ada", "Lovelace");
+                FillInPerson(dialog);
                 Click(dialog, "OK");
             }, () => Click(hours, "Add a person..."));
 
@@ -343,6 +341,53 @@ public sealed class SmokeTests : IDisposable
             Assert.False(reopen.Enabled);
             form.Close();
         });
+    }
+
+    [Fact]
+    public void Adding_an_employee_makes_up_nothing_and_a_mistake_can_be_deleted()
+    {
+        using var services = BuildServices();
+        Wait(() => services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10));
+        var employees = services.GetRequiredService<EmployeeService>();
+        _expected = text => text.StartsWith("Choose the hire date") || text.StartsWith("Enter Ada Lovelace's pay")
+            || text.StartsWith("Delete Ada Lovelace?");
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var people = Open<Employees.EmployeesView>(form, "People");
+
+            WithDialog("Add employee", dialog =>
+            {
+                Assert.All(Descendants(dialog).OfType<OptionalDatePicker>(), d => Assert.Null(d.Date));
+                FillInPerson(dialog);
+
+                Find<OptionalDatePicker>(dialog).Date = null;
+                Click(dialog, "OK");
+                PumpUntil(() => _messages.Count == 1);
+
+                Find<OptionalDatePicker>(dialog).Date = LastWeek.Start;
+                Find<NumericUpDown>(dialog).Value = 0;
+                Click(dialog, "OK");
+                PumpUntil(() => _messages.Count == 2);
+                Assert.True(dialog.Visible);
+
+                Find<NumericUpDown>(dialog).Value = 20;
+                Click(dialog, "OK");
+            }, () => Click(people, "Add employee..."));
+            PumpUntil(() => Grids(people)[0].Rows.Count == 1);
+
+            var ada = Assert.Single(Wait(employees.ListAsync));
+            Assert.Equal((LastWeek.Start, null, null), (ada.HireDate, ada.EndDate, ada.BirthDate));
+
+            Click(people, "Delete...");
+            PumpUntil(() => Grids(people)[0].Rows.Count == 0);
+            Assert.Equal(3, _messages.Count);
+            form.Close();
+        });
+
+        Assert.Empty(Wait(employees.ListAsync));
     }
 
     [Fact]
@@ -423,6 +468,15 @@ public sealed class SmokeTests : IDisposable
             "Ada", "Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
             EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 50m, 10, recording))).Id;
     });
+
+    /// <summary>Fills in the Add employee window for someone paid $20 an hour since last week.</summary>
+    private static void FillInPerson(Form dialog)
+    {
+        var names = Descendants(dialog).OfType<TextBox>().Where(t => t.Parent is TableLayoutPanel).ToList();
+        (names[0].Text, names[1].Text) = ("Ada", "Lovelace");
+        Find<OptionalDatePicker>(dialog).Date = LastWeek.Start;
+        Find<NumericUpDown>(dialog).Value = 20;
+    }
 
     private static decimal? WeeklyHours(IServiceProvider services, Guid employeeId) =>
         Wait(() => services.GetRequiredService<TimeEntryService>().GetWeeklyHoursAsync(employeeId, LastWeek.Start))?.Hours;

@@ -27,18 +27,15 @@ public sealed class EmployeeService(
 
     public async Task<EmployeeDto> CreateAsync(EmployeeInput input)
     {
-        var employee = new Employee(
-            Guid.NewGuid(),
+        var employee = Employee.Hire(
             input.FirstName,
             input.LastName,
             input.BirthDate,
             input.HireDate,
             input.EndDate,
-            input.EmploymentType,
-            input.ToCompensation(),
-            input.OvertimePercentage,
-            input.VacationDaysPermitted);
-        employee.ChangeTimeRecording(input.TimeRecording);
+            input.ToPayTerms(),
+            input.VacationDaysPermitted,
+            input.TimeRecording);
         if (input.EndDate is { } lastDay)
             EnsureCanBeSettled(lastDay, await runs.LockedThroughAsync());
         await employees.AddAsync(employee);
@@ -53,14 +50,32 @@ public sealed class EmployeeService(
         var payStartsOn = terms == employee.PayTerms ? (DateOnly?)null : await RequirePayStartAsync(employee, input, terms);
 
         employee.Rename(input.FirstName, input.LastName);
-        employee.ChangeBirthDate(input.BirthDate);
         employee.ChangeEmploymentDates(input.HireDate, input.EndDate);
+        employee.ChangeBirthDate(input.BirthDate);
         if (payStartsOn is { } start)
             employee.ChangePayTerms(terms, start);
         employee.SetVacationDaysPermitted(input.VacationDaysPermitted);
         employee.ChangeTimeRecording(input.TimeRecording);
         await employees.UpdateAsync(employee);
         return EmployeeDto.From(employee);
+    }
+
+    /// <summary>
+    /// Deletes an employee added by mistake. Anyone with hours, days off, or finalized pay is refused, since those records
+    /// have to stay; someone who has left gets a last day instead.
+    /// </summary>
+    public async Task DeleteAsync(Guid id)
+    {
+        var employee = await employees.RequireAsync(id);
+        if (await runs.HasStatementForAsync(id))
+            throw new DomainException(
+                $"{employee.FullName} is in a finalized pay period, so their record has to be kept. " +
+                "If they have left, edit them and set their last day.");
+        if (await HasTimeAsync(id, DateOnly.MinValue, DateOnly.MaxValue))
+            throw new DomainException(
+                $"{employee.FullName} has hours or days off. If they have left, edit them and set their last day. " +
+                "If they were added by mistake, remove the hours and days off first.");
+        await employees.RemoveAsync(id);
     }
 
     /// <summary>The days a change to the employee's pay can start, for the user to choose from.</summary>

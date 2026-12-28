@@ -16,6 +16,9 @@ public interface IEmployeeRepository
     Task AddAsync(Employee employee);
 
     Task UpdateAsync(Employee employee);
+
+    /// <summary>Removes an employee who has no hours, days off, or pay statements.</summary>
+    Task RemoveAsync(Guid id);
 }
 
 public interface ITimeEntryRepository
@@ -81,6 +84,9 @@ public interface IPayrollRunRepository
 
     /// <summary>The earliest locked run whose report hasn't been marked as sent, or null if there is none.</summary>
     Task<PayrollRun?> GetOldestUnsentAsync();
+
+    /// <summary>Whether any run has a pay statement for the employee.</summary>
+    Task<bool> HasStatementForAsync(Guid employeeId);
 
     Task AddAsync(PayrollRun run);
 

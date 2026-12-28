@@ -38,6 +38,7 @@ internal sealed class EmployeesView : UserControl, IView
             Build.Button("Edit...", OnEdit),
             Build.Button("Hours and days off...", OnTime),
             Build.Button("Time-off hours...", OnTimeOffHours),
+            Build.Button("Delete...", OnDelete),
             _showFormer));
     }
 
@@ -95,6 +96,16 @@ internal sealed class EmployeesView : UserControl, IView
     private async void OnEdit(object? sender, EventArgs e)
     {
         if (_grid.Selected<EmployeeRow>() is { } row && await EditAsync(this, _employees, row.Employee.Id))
+            await Ui.RunAsync(this, ReloadAsync);
+    }
+
+    private async void OnDelete(object? sender, EventArgs e)
+    {
+        if (_grid.Selected<EmployeeRow>() is not { Employee: var employee }
+            || !Ui.Confirm(this, $"Delete {employee.FullName}? This is for someone added by mistake, and it can't be undone.\n\n" +
+                "If they have left, choose Cancel, then edit them and set their last day."))
+            return;
+        if (await Ui.RunAsync(this, () => _employees.DeleteAsync(employee.Id)))
             await Ui.RunAsync(this, ReloadAsync);
     }
 

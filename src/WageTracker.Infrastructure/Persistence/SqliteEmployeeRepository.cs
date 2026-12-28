@@ -45,6 +45,12 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
         tx.Commit();
     }
 
+    public async Task RemoveAsync(Guid id)
+    {
+        await using var connection = await db.OpenAsync();
+        connection.Execute(null, "DELETE FROM employees WHERE id = $id", ("$id", id)); // time-off hours and past pay cascade
+    }
+
     private async Task<List<Employee>> LoadAsync(string where, params (string, object?)[] parameters)
     {
         await using var connection = await db.OpenAsync();
@@ -86,7 +92,7 @@ public sealed class SqliteEmployeeRepository(SqliteConnectionFactory db) : IEmpl
             id,
             r.Text("first_name"),
             r.Text("last_name"),
-            r.Date("birth_date"),
+            r.DateOrNull("birth_date"),
             r.Date("hire_date"),
             r.DateOrNull("end_date"),
             terms.EmploymentType,

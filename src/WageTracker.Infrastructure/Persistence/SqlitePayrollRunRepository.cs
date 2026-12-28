@@ -24,6 +24,13 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
     public async Task<PayrollRun?> GetOldestUnsentAsync() =>
         (await LoadAsync("WHERE status = 'Locked' AND sent_at IS NULL ORDER BY period_start LIMIT 1")).SingleOrDefault();
 
+    public async Task<bool> HasStatementForAsync(Guid employeeId)
+    {
+        await using var connection = await db.OpenAsync();
+        return (await connection.QueryAsync(
+            "SELECT run_id FROM pay_statements WHERE employee_id = $e LIMIT 1", r => r.Guid("run_id"), ("$e", employeeId))).Count > 0;
+    }
+
     public async Task SaveSentAsync(PayrollRun run)
     {
         await using var connection = await db.OpenAsync();

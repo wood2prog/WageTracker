@@ -1,12 +1,20 @@
 # Session notes
 
+## 2026-12-28: Fixed the Add employee window (items 21 and 33)
+
+- The hire date, last day, and birth date start blank (`OptionalDatePicker`). The birth date was kept as optional, not dropped, because the spec lists it.
+- Pay of zero is refused for new people and pay changes. Someone already saved with none can still be edited, and the check step still points them out.
+- Delete is refused once there are hours, days off, or finalized pay.
+- Migration 9 makes `employees.birth_date` optional, keeping the saved dates.
+- The blank window was checked as an image at 100% scaling. Ticking the date boxes by mouse and keyboard was tested; picking from the drop-down calendar wasn't.
+
 ## 2026-12-28: Built the first-time setup wizard (items 25 and 32)
 
 - `Setup/SetupForm` replaced the first-time mode of `SettingsForm`, which was removed along with `InitializeAsync(GeneralSettingsInput)`.
 - The settings are saved once, when the holidays step is left, so stopping early leaves nothing behind.
 - `PathBar` now takes its step titles, so setup and the guided path share it.
 - The owner is happy with the home screen so far, and doesn't want the payroll PDF encrypted or password protected.
-- The screens were checked as images at 100% scaling, for all three schedules.
+- The screens were checked as images at 100% scaling, though not every step for every schedule.
 
 ## 2026-12-28: Built the guided path (items 24, 29, and 30)
 

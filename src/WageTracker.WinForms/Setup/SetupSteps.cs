@@ -163,7 +163,7 @@ internal sealed class PeopleStep : StepPage
     {
         _anyone = names.Count > 0;
         Explain("Who do you pay?",
-            "Have each person's pay and the day they started ready. You can add more people at any time.\n" +
+            "Have each person's pay and the day they started ready. You can add, change, or delete people later.\n" +
             "Your answers so far are saved. More options has the rest, already filled in with the usual choices: overtime, " +
             "your company name and logo for the report, and backups.");
         _people.Items.Clear();

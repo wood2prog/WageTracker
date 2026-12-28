@@ -50,7 +50,7 @@ If you spot a mistake after approving, reopen the pay period. A report you put o
 
 ### People
 
-Add and edit employees: name, birth date, hire date, last day (for someone who has left), full-time or part-time, hourly rate or annual salary, overtime premium, vacation days per year, and whether hours are entered **daily** (each shift's start and end) or **weekly** (one total per week, such as from a timesheet). **Time-off hours...** sets an employee's own hours per day for each type of time off. Types left blank use the default from settings.
+Add and edit employees: name, hire date, last day (for someone who has left), birth date (optional), full-time or part-time, hourly rate or annual salary, overtime premium, vacation days per year, and whether hours are entered **daily** (each shift's start and end) or **weekly** (one total per week, such as from a timesheet). **Time-off hours...** sets an employee's own hours per day for each type of time off. Types left blank use the default from settings. **Delete...** removes someone added by mistake; anyone with hours, days off, or finalized pay is kept, so give them a last day instead.
 
 When you change someone's pay, overtime, or full-time status, **Pay changes start** sets the pay period it begins with. Earlier hours keep the old pay. Someone's last day can't be in a pay period that is already finalized; reopen the period first if it is the latest one.
 
