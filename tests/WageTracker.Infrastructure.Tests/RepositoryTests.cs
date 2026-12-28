@@ -92,14 +92,13 @@ public sealed class RepositoryTests : IDisposable
         var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m));
         var period = settings.PeriodContaining(Sunday);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
-        var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([PayStatement.Calculate(employee, period, settings, [], [], null)], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
+        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
         await repo.AddAsync(run);
 
         var reopening = run.Reopen("Wrong hours", new DateTime(2026, 9, 15, 8, 0, 0));
         await repo.ReopenAsync(run, reopening);
 
-        Assert.Null(await repo.GetLatestLockedAsync());
+        Assert.Null(await repo.GetLatestLockedPeriodAsync());
         Assert.Equal(1000m, reopening.GrossPay);
         Assert.Equal([reopening], await repo.ListReopeningsAsync(Sunday));
         Assert.Empty(await repo.ListReopeningsAsync(Sunday.AddDays(7)));
@@ -163,9 +162,9 @@ public sealed class RepositoryTests : IDisposable
         var entry = new TimeEntry(Guid.NewGuid(), employee.Id, start, start.AddHours(4));
         await repo.AddAsync(entry);
 
-        var moved = new TimeEntry(entry.Id, employee.Id, start.AddHours(1), start.AddHours(6));
+        var moved = new TimeEntry(entry.Id, employee.Id, start.AddHours(1), start.AddHours(6), 45);
         await repo.UpdateAsync(moved);
-        Assert.Equal(5m, (await repo.GetAsync(entry.Id))!.Hours);
+        Assert.Equal(4.25m, (await repo.GetAsync(entry.Id))!.Hours); // less a 45-minute break
 
         await repo.RemoveAsync(entry.Id);
         Assert.Null(await repo.GetAsync(entry.Id));
@@ -191,7 +190,7 @@ public sealed class RepositoryTests : IDisposable
         var settings = PayrollSettings.CreateDefault(PayPeriodSchedule.BiWeekly(Sunday), 15);
         settings.ChangeSchedule(PayPeriodSchedule.BiWeekly(Sunday), Sunday.AddDays(14));
         settings.SetOvertimeThresholdHours(37.5m);
-        settings.TimeOffCountsTowardOvertime = false;
+        settings.SetTimeOffCountsTowardOvertime(false);
         var bereavement = settings.AddTimeOffType("Bereavement", 7.25m);
         settings.ArchiveTimeOffType(settings.TimeOffTypes.Single(t => t.Name == "Sick").Id);
         var christmas = settings.Holidays.Add("Christmas", HolidayRule.Fixed(12, 25));
@@ -241,12 +240,11 @@ public sealed class RepositoryTests : IDisposable
         var settings = await SavedSettingsAsync();
         var employee = await SavedEmployeeAsync(Compensation.Salary(52_000m, overtimeEligible: false));
         var period = settings.PeriodContaining(Sunday);
-        var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([PayStatement.Calculate(employee, period, settings, [], [], null)], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
+        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [PayStatement.Calculate(employee, period, settings, new PayInputs([], [], [], null))], new DateTime(2026, 9, 14, 9, 30, 0), null, null);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);
 
-        Assert.False((await repo.GetByPeriodStartAsync(Sunday))!.StatementFor(employee.Id)!.OvertimeEligible);
+        Assert.False((await repo.GetContainingAsync(Sunday))!.StatementFor(employee.Id)!.OvertimeEligible);
         Assert.True(await repo.HasStatementForAsync(employee.Id));
         Assert.False(await repo.HasStatementForAsync(Guid.NewGuid()));
     }
@@ -284,7 +282,7 @@ public sealed class RepositoryTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var run = (await new SqlitePayrollRunRepository(_db.Factory).GetByPeriodStartAsync(Sunday))!;
+        var run = (await new SqlitePayrollRunRepository(_db.Factory).GetContainingAsync(Sunday))!;
 
         var statements = run.Statements.OrderBy(s => s.EmployeeId).ToList();
 
@@ -322,7 +320,7 @@ public sealed class RepositoryTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var run = (await new SqlitePayrollRunRepository(_db.Factory).GetByPeriodStartAsync(Sunday))!;
+        var run = (await new SqlitePayrollRunRepository(_db.Factory).GetContainingAsync(Sunday))!;
 
         Assert.Equal("Ada Lovelace", run.Statements.Single().EmployeeName);
         Assert.Equal("Acme Tools", run.CompanyName);
@@ -385,8 +383,7 @@ public sealed class RepositoryTests : IDisposable
         foreach (var start in new[] { Sunday.AddDays(14), Sunday })
         {
             var period = settings.PeriodContaining(start);
-            var run = new PayrollRun(period, settings.PayoutDateFor(period));
-            run.Lock([], new DateTime(2026, 9, 28, 9, 30, 0), null, null);
+            var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [], new DateTime(2026, 9, 28, 9, 30, 0), null, null);
             await repo.AddAsync(run);
         }
 
@@ -394,7 +391,7 @@ public sealed class RepositoryTests : IDisposable
         oldest.SetSent(new DateTime(2026, 9, 28, 10, 0, 0));
         await repo.SaveSentAsync(oldest);
 
-        Assert.Equal(oldest.SentAt, (await repo.GetByPeriodStartAsync(oldest.Period.Start))!.SentAt);
+        Assert.Equal(oldest.SentAt, (await repo.GetContainingAsync(oldest.Period.Start))!.SentAt);
         Assert.True((await repo.GetOldestUnsentAsync())!.Period.Start > oldest.Period.Start);
     }
 
@@ -419,16 +416,14 @@ public sealed class RepositoryTests : IDisposable
         var period = settings.PeriodContaining(Sunday);
         var start = Sunday.AddDays(1).ToDateTime(new TimeOnly(8, 0));
         var entries = Enumerable.Range(0, 5).Select(i => new TimeEntry(Guid.NewGuid(), employee.Id, start.AddDays(i), start.AddDays(i).AddHours(9))).ToList();
-        var statement = PayStatement.Calculate(employee, period, settings, entries, [], null);
-        var run = new PayrollRun(period, settings.PayoutDateFor(period));
-        run.Lock([statement], new DateTime(2026, 9, 14, 9, 30, 0), "Acme Tools", [1, 2, 3]);
+        var statement = PayStatement.Calculate(employee, period, settings, new PayInputs(entries, [], [], null));
+        var run = PayrollRun.Lock(period, settings.PayoutDateFor(period), [statement], new DateTime(2026, 9, 14, 9, 30, 0), "Acme Tools", [1, 2, 3]);
         var repo = new SqlitePayrollRunRepository(_db.Factory);
         await repo.AddAsync(run);
 
-        var loaded = (await repo.GetByPeriodStartAsync(Sunday))!;
+        var loaded = (await repo.GetContainingAsync(Sunday))!;
         var loadedStatement = loaded.StatementFor(employee.Id)!;
 
-        Assert.True(loaded.IsLocked);
         Assert.Equal(run.LockedAt, loaded.LockedAt);
         Assert.Equal(run.PayoutDate, loaded.PayoutDate);
         Assert.Equal("Acme Tools", loaded.CompanyName);
@@ -441,8 +436,8 @@ public sealed class RepositoryTests : IDisposable
         Assert.True(loadedStatement.OvertimeEligible);
         Assert.Equal(40m, loadedStatement.CompensatedRegularHours);
         Assert.Equal(loaded.Id, (await repo.GetEndingOnAsync(Sunday.AddDays(6)))!.Id);
-        Assert.Equal(loaded.Id, (await repo.GetLatestLockedAsync())!.Id);
-        Assert.Single(await repo.ListLockedOverlappingAsync(Sunday.AddDays(6), Sunday.AddDays(7)));
-        Assert.Empty(await repo.ListLockedOverlappingAsync(Sunday.AddDays(7), Sunday.AddDays(8)));
+        Assert.Equal(loaded.Period, await repo.GetLatestLockedPeriodAsync());
+        Assert.Single(await repo.ListLockedPeriodsAsync(Sunday.AddDays(6), Sunday.AddDays(7)));
+        Assert.Empty(await repo.ListLockedPeriodsAsync(Sunday.AddDays(7), Sunday.AddDays(8)));
     }
 }

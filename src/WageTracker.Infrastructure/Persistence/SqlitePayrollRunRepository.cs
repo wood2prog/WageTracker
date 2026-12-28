@@ -6,23 +6,26 @@ using WageTracker.Domain.Payroll;
 
 namespace WageTracker.Infrastructure.Persistence;
 
-/// <summary>Saves payroll runs with their statements, which are the snapshot kept when a period is locked.</summary>
+/// <summary>
+/// Saves payroll runs with their statements, which are the snapshot kept when a period is locked. The status column is always
+/// 'Locked', since only finalized runs are saved.
+/// </summary>
 public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPayrollRunRepository
 {
-    public async Task<PayrollRun?> GetByPeriodStartAsync(DateOnly start) =>
-        (await LoadAsync("WHERE period_start = $d", ("$d", start))).SingleOrDefault();
+    public async Task<PayrollRun?> GetContainingAsync(DateOnly date) =>
+        (await LoadAsync("WHERE period_start <= $d AND period_end >= $d", ("$d", date))).SingleOrDefault();
 
     public async Task<PayrollRun?> GetEndingOnAsync(DateOnly end) =>
         (await LoadAsync("WHERE period_end = $d", ("$d", end))).SingleOrDefault();
 
-    public async Task<IReadOnlyList<PayrollRun>> ListLockedOverlappingAsync(DateOnly from, DateOnly to) =>
-        await LoadAsync("WHERE status = 'Locked' AND period_start <= $to AND period_end >= $from", ("$from", from), ("$to", to));
+    public async Task<IReadOnlyList<PayPeriod>> ListLockedPeriodsAsync(DateOnly from, DateOnly to) =>
+        await ListPeriodsAsync("WHERE period_start <= $to AND period_end >= $from ORDER BY period_start", ("$from", from), ("$to", to));
 
-    public async Task<PayrollRun?> GetLatestLockedAsync() =>
-        (await LoadAsync("WHERE status = 'Locked' ORDER BY period_start DESC LIMIT 1")).SingleOrDefault();
+    public async Task<PayPeriod?> GetLatestLockedPeriodAsync() =>
+        (await ListPeriodsAsync("ORDER BY period_start DESC LIMIT 1")).SingleOrDefault();
 
     public async Task<PayrollRun?> GetOldestUnsentAsync() =>
-        (await LoadAsync("WHERE status = 'Locked' AND sent_at IS NULL ORDER BY period_start LIMIT 1")).SingleOrDefault();
+        (await LoadAsync("WHERE sent_at IS NULL ORDER BY period_start LIMIT 1")).SingleOrDefault();
 
     public async Task<bool> HasStatementForAsync(Guid employeeId)
     {
@@ -45,10 +48,10 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         connection.Execute(tx, """
             INSERT INTO payroll_runs (id, period_start, period_end, week_count, payout_date, status, locked_at,
                 company_name, company_logo, sent_at)
-            VALUES ($id, $start, $end, $weeks, $payout, $status, $lockedAt, $companyName, $companyLogo, $sentAt)
+            VALUES ($id, $start, $end, $weeks, $payout, 'Locked', $lockedAt, $companyName, $companyLogo, $sentAt)
             """,
             ("$id", run.Id), ("$start", run.Period.Start), ("$end", run.Period.End), ("$weeks", run.Period.WeekCount),
-            ("$payout", run.PayoutDate), ("$status", run.Status), ("$lockedAt", run.LockedAt),
+            ("$payout", run.PayoutDate), ("$lockedAt", run.LockedAt),
             ("$companyName", run.CompanyName), ("$companyLogo", run.CompanyLogo), ("$sentAt", run.SentAt));
 
         foreach (var s in run.Statements)
@@ -100,6 +103,13 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
             ("$start", periodStart));
     }
 
+    private async Task<List<PayPeriod>> ListPeriodsAsync(string whereAndOrder, params (string, object?)[] parameters)
+    {
+        await using var connection = await db.OpenAsync();
+        return await connection.QueryAsync($"SELECT period_start, week_count FROM payroll_runs {whereAndOrder}",
+            r => new PayPeriod(new WorkWeek(r.Date("period_start")), r.Int("week_count")), parameters);
+    }
+
     private async Task<List<PayrollRun>> LoadAsync(string whereAndOrder, params (string, object?)[] parameters)
     {
         await using var connection = await db.OpenAsync();
@@ -108,7 +118,6 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
             Id = r.Guid("id"),
             Period = new PayPeriod(new WorkWeek(r.Date("period_start")), r.Int("week_count")),
             PayoutDate = r.Date("payout_date"),
-            Status = r.Enum<PayrollRunStatus>("status"),
             LockedAt = r.DateTimeOrNull("locked_at"),
             CompanyName = r.TextOrNull("company_name"),
             CompanyLogo = r.BlobOrNull("company_logo"),
@@ -119,7 +128,7 @@ public sealed class SqlitePayrollRunRepository(SqliteConnectionFactory db) : IPa
         foreach (var run in runs)
         {
             var statements = await LoadStatementsAsync(connection, run.Id, run.Period, run.PayoutDate);
-            result.Add(new PayrollRun(run.Id, run.Period, run.PayoutDate, run.Status, run.LockedAt,
+            result.Add(new PayrollRun(run.Id, run.Period, run.PayoutDate, run.LockedAt,
                 run.CompanyName, run.CompanyLogo, statements, run.SentAt));
         }
         return result;

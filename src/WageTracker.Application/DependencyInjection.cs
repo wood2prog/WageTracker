@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddTransient<TeamHoursService>();
         services.AddTransient<TimeOffService>();
         services.AddTransient<SettingsService>();
+        services.AddTransient<PreferencesService>();
         services.AddTransient<HolidayService>();
         services.AddTransient<BackupService>();
         services.AddTransient<PayrollService>();

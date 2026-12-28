@@ -1,4 +1,5 @@
 using WageTracker.Application.Payroll;
+using WageTracker.Application.Reports;
 using WageTracker.Domain.Employees;
 using WageTracker.Infrastructure.Reports;
 
@@ -30,26 +31,16 @@ public sealed class PdfReportTests : IDisposable
     }
 
     [Fact]
-    public async Task Writes_the_hours_summary_for_an_open_period()
+    public async Task Writes_a_table_named_for_the_report_and_period()
     {
-        var run = new PayrollRunDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 9, 19), 2, new DateOnly(2026, 10, 10),
-            false, null, [Statement("Ada Lovelace", 2), Statement("Grace Hopper", 2)]);
+        var run = new PayrollRunDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 9, 19), 2, new DateOnly(2026, 10, 10), false, null, []);
+        var table = new ReportTable("Hours", "Hours Summary", "Employee",
+            [new("Hourly rate", ReportFormat.Money, HasTotal: false), new("Hours", ReportFormat.Hours)],
+            [new("Ada Lovelace", [20m, 40m]), new("Grace Hopper", [25m, 37.5m])]);
 
-        var path = await new PdfHoursReportWriter(_db.Options).WriteAsync(new PayrollReport(run, "Acme Tools", TempDatabase.Png));
+        var path = await new PdfTableReportWriter(_db.Options).WriteAsync(new PayrollReport(run, "Acme Tools", TempDatabase.Png), table);
 
         Assert.Equal(Path.Combine(_db.Options.ReportsFolder, "Hours 2026-09-06 to 2026-09-19.pdf"), path);
-        Assert.True(new FileInfo(path).Length > 1000);
-    }
-
-    [Fact]
-    public async Task Writes_the_regular_and_overtime_hours()
-    {
-        var run = new PayrollRunDto(new DateOnly(2026, 9, 6), new DateOnly(2026, 9, 19), 2, new DateOnly(2026, 10, 10),
-            true, new DateTime(2026, 9, 21, 9, 0, 0), [Statement("Ada Lovelace", 2), Statement("Grace Hopper", 2)]);
-
-        var path = await new PdfHoursReportWriter(_db.Options).WriteRegularAndOvertimeAsync(new PayrollReport(run, null, null));
-
-        Assert.Equal(Path.Combine(_db.Options.ReportsFolder, "Regular and overtime hours 2026-09-06 to 2026-09-19.pdf"), path);
         Assert.True(new FileInfo(path).Length > 1000);
     }
 

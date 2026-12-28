@@ -1,16 +1,19 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
 using WageTracker.Domain.Common;
+using WageTracker.Domain.Company;
 using WageTracker.Domain.Payroll;
 
 namespace WageTracker.Application.Settings;
 
 /// <summary>The settings page: pay schedule, payout day, overtime, and time-off types. Every change returns the updated settings.</summary>
-public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrollRunRepository runs, IImageValidator images)
+public sealed class SettingsService(IPayrollSettingsRepository settings, ICompanyProfileRepository company, IPayrollRunRepository runs, IImageValidator images)
 {
     public async Task<bool> IsConfiguredAsync() => await settings.GetAsync() is not null;
 
     public async Task<PayrollSettingsDto> GetAsync() => PayrollSettingsDto.From(await settings.RequireAsync());
+
+    public async Task<GeneralSettingsDto> GetGeneralAsync() => General(await settings.RequireAsync(), await company.GetAsync());
 
     /// <summary>The pay period with <paramref name="date"/> and its payday, under settings that aren't saved yet.</summary>
     public static PeriodPreviewDto PreviewPeriod(ScheduleInput schedule, int payoutDayOfMonth, DateOnly date)
@@ -37,49 +40,21 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
 
     /// <summary>
     /// Saves the whole general page at once. The schedule is changed only if it differs from the current one, since a
-    /// change takes effect after the last locked pay period.
+    /// change takes effect after the last locked pay period. Everything is checked before anything is saved.
     /// </summary>
-    public async Task<PayrollSettingsDto> SaveGeneralAsync(GeneralSettingsInput input)
+    public async Task<GeneralSettingsDto> SaveGeneralAsync(GeneralSettingsInput input)
     {
-        EnsureReadable(input.CompanyLogo);
+        var profile = new CompanyProfile(input.CompanyName, input.CompanyLogo);
+        if (profile.Logo is { } logo && !images.IsReadable(logo))
+            throw new DomainException("The logo can't be read. Choose a different PNG or JPEG image, or remove the logo.");
         var current = await settings.RequireAsync();
         if (current.Schedule.Frequency != input.Schedule.Frequency || current.Schedule.Anchor != ScheduleAnchor(input.Schedule))
-            current.ChangeSchedule(input.Schedule.ToSchedule(), (await runs.GetLatestLockedAsync())?.Period.End.AddDays(1));
+            current.ChangeSchedule(input.Schedule.ToSchedule(), (await runs.LockedThroughAsync())?.AddDays(1));
         input.ApplyTo(current);
         await settings.SaveAsync(current);
-        return PayrollSettingsDto.From(current);
+        await company.SaveAsync(profile);
+        return General(current, profile);
     }
-
-    /// <summary>The new schedule takes effect the day after the last locked pay period, so locked periods keep their dates.</summary>
-    public async Task<PayrollSettingsDto> ChangeScheduleAsync(ScheduleInput schedule)
-    {
-        var effectiveFrom = (await runs.GetLatestLockedAsync())?.Period.End.AddDays(1);
-        return await ChangeAsync(s => s.ChangeSchedule(schedule.ToSchedule(), effectiveFrom));
-    }
-
-    public Task<PayrollSettingsDto> SetPayoutDayOfMonthAsync(int day) =>
-        ChangeAsync(s => s.SetPayoutDayOfMonth(day));
-
-    public Task<PayrollSettingsDto> SetOvertimeThresholdHoursAsync(decimal hours) =>
-        ChangeAsync(s => s.SetOvertimeThresholdHours(hours));
-
-    public Task<PayrollSettingsDto> SetTimeOffCountsTowardOvertimeAsync(bool counts) =>
-        ChangeAsync(s => s.TimeOffCountsTowardOvertime = counts);
-
-    /// <param name="name">Blank clears the name.</param>
-    public Task<PayrollSettingsDto> SetCompanyNameAsync(string? name) =>
-        ChangeAsync(s => s.SetCompanyName(name));
-
-    /// <param name="image">The contents of a PNG or JPEG file of at most 2 MB, or null to remove the logo.</param>
-    public Task<PayrollSettingsDto> SetCompanyLogoAsync(byte[]? image) =>
-        ChangeAsync(s =>
-        {
-            EnsureReadable(image);
-            s.SetCompanyLogo(image);
-        });
-
-    public Task<PayrollSettingsDto> SetBackupsToKeepAsync(int count) =>
-        ChangeAsync(s => s.SetBackupsToKeep(count));
 
     public Task<PayrollSettingsDto> AddTimeOffTypeAsync(string name, decimal defaultHoursPerDay) =>
         ChangeAsync(s => s.AddTimeOffType(name, defaultHoursPerDay));
@@ -96,12 +71,8 @@ public sealed class SettingsService(IPayrollSettingsRepository settings, IPayrol
     public Task<PayrollSettingsDto> RestoreTimeOffTypeAsync(Guid id) =>
         ChangeAsync(s => s.RestoreTimeOffType(id));
 
-    /// <summary>Refuses a damaged logo when it is chosen, because it could not be put on a report.</summary>
-    private void EnsureReadable(byte[]? logo)
-    {
-        if (logo is not null && !images.IsReadable(logo))
-            throw new DomainException("The logo can't be read. Choose a different PNG or JPEG image, or remove the logo.");
-    }
+    private static GeneralSettingsDto General(PayrollSettings payroll, CompanyProfile profile) =>
+        new(PayrollSettingsDto.From(payroll), profile.Name, profile.Logo);
 
     private static DateOnly? ScheduleAnchor(ScheduleInput schedule) =>
         schedule.Frequency == PayFrequency.BiWeekly ? schedule.BiWeeklyAnchor : null;

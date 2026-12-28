@@ -32,8 +32,8 @@ public class EmploymentDatesTests
         var employee = Hourly(hired: Wednesday);
         var tuesday = Sunday.AddDays(2).ToDateTime(new TimeOnly(8, 0));
 
-        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, tuesday, tuesday.AddHours(8), [], [], Now));
-        TimeEntry.Record(employee, tuesday.AddDays(1), tuesday.AddDays(1).AddHours(8), [], [], Now);
+        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, tuesday, tuesday.AddHours(8), 0, [], [], Now));
+        TimeEntry.Record(employee, tuesday.AddDays(1), tuesday.AddDays(1).AddHours(8), 0, [], [], Now);
     }
 
     [Fact]
@@ -42,8 +42,8 @@ public class EmploymentDatesTests
         var employee = Hourly(ended: Wednesday);
         var evening = Wednesday.ToDateTime(new TimeOnly(16, 0));
 
-        TimeEntry.Record(employee, evening, evening.AddHours(8), [], [], Now);
-        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, evening, evening.AddHours(9), [], [], Now));
+        TimeEntry.Record(employee, evening, evening.AddHours(8), 0, [], [], Now);
+        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, evening, evening.AddHours(9), 0, [], [], Now));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class EmploymentDatesTests
         var employee = Salaried(52_000m, hired: Wednesday);
         var settings = Settings();
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, [], [], null);
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null));
 
         Assert.Equal(600m, statement.BasePay); // Wednesday–Friday: 3/5 of 1000
     }
@@ -73,7 +73,7 @@ public class EmploymentDatesTests
         var settings = Settings();
         settings.Holidays.Add("Labor Day", HolidayRule.NthWeekday(9, DayOfWeek.Monday, 1)); // Monday Sept 7
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, [], [], null);
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], [], null));
 
         Assert.Equal(0m, statement.TimeOffHours);
     }
@@ -85,7 +85,7 @@ public class EmploymentDatesTests
         var settings = Settings();
         var used = new[] { DayOff(employee, new DateOnly(2026, 3, 2), settings.VacationType), DayOff(employee, new DateOnly(2026, 3, 3), settings.VacationType) };
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, [], used, null);
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [], used, null));
 
         Assert.Equal(8, statement.VacationDaysPaidOut);
         Assert.Equal(8m * 10m * 20m, statement.VacationPayout);
@@ -97,7 +97,7 @@ public class EmploymentDatesTests
         var employee = Salaried(52_000m, overtimeEligible: true, ended: Sunday.AddDays(6));
         var settings = Settings();
 
-        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, WorkWeek(employee, 9m), [], null);
+        var statement = PayStatement.Calculate(employee, settings.PeriodContaining(Sunday), settings, new PayInputs(WorkWeek(employee, 9m), [], [], null));
 
         Assert.Equal(0m, statement.DeferredOvertimePay);
         Assert.Equal(187.50m, statement.OvertimePay);

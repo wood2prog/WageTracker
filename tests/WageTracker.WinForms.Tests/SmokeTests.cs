@@ -75,7 +75,7 @@ public sealed class SmokeTests : IDisposable
 
             WithDialog("Settings", dialog =>
             {
-                Assert.Equal(["General", "Time-off types", "Holidays"], Find<TabControl>(dialog).TabPages.Cast<TabPage>().Select(p => p.Text));
+                Assert.Equal(["General", "Time-off types", "Holidays", "Backups"], Find<TabControl>(dialog).TabPages.Cast<TabPage>().Select(p => p.Text));
                 PumpUntil(() => Find<NumericUpDown>(dialog).Value == 15);
                 dialog.Close();
             }, () => Click(people, "More options..."));
@@ -140,13 +140,13 @@ public sealed class SmokeTests : IDisposable
             {
                 PumpUntil(() => Find<ComboBox>(dialog).SelectedItem is not null);
                 Find<Button>(dialog, b => b.Text.Contains("Previous week")).PerformClick();
-                PumpUntil(() => Grids(dialog)[0].Rows.Count == 1);
+                PumpUntil(() => (string?)Grids(dialog)[0].Rows[1].Cells[4].Value == "8.00");
                 Find<Button>(dialog, b => b.Text == "Done").PerformClick();
             }, () => Click(people, "Hours and days off..."));
 
             var past = Open<Payroll.PayrollView>(form, "Past pay periods");
             PumpUntil(() => Grids(past)[0].Rows.Count == 1);
-            Assert.False(Find<Button>(past, b => b.Text.StartsWith("Finalize")).Enabled); // this week isn't over
+            Assert.False(Find<Button>(past, b => b.Text.StartsWith("Approve")).Enabled); // this week isn't over
             Click(past, "Previous period");
             PumpUntil(() => (string?)Grids(past)[0].Rows[0].Cells[2].Value == "8.00");
 
@@ -169,12 +169,77 @@ public sealed class SmokeTests : IDisposable
             Assert.False(Grids(form)[0].Visible);
             Find<TextBox>(form).Text = "41:30";
             Click(form, "Save hours");
-            PumpUntil(() => Descendants(form).OfType<Label>().Any(l => l.Text.Contains("Worked 41.50 h")));
+            PumpUntil(() => Descendants(form).OfType<Label>().Any(l => l.Text.Contains("Worked 41.50 hours")));
 
             form.Close();
         });
 
         Assert.Equal(41.5m, WeeklyHours(services, ada));
+    }
+
+    [Fact]
+    public void Shifts_are_typed_into_the_week_and_saved_on_leaving_the_row()
+    {
+        using var services = BuildServices();
+        var ada = AddPerson(services);
+
+        RunSta(() =>
+        {
+            using var form = new TimeTracking.TimeForm(ActivatorUtilities.CreateInstance<TimeTracking.TimeView>(services), ada, LastWeek.Start);
+            form.Show();
+            var grid = Grids(form)[0];
+            PumpUntil(() => grid.Rows.Count == 7);
+            Assert.Equal(1, grid.CurrentCell!.RowIndex); // Monday
+
+            TypeInto(grid, 1, 1, "8");
+            TypeInto(grid, 1, 2, "4:30");
+            TypeInto(grid, 1, 3, "30");
+            grid.CurrentCell = grid.Rows[2].Cells[1];
+            PumpUntil(() => Descendants(form).OfType<Label>().Any(l => l.Text.Contains("Worked 8.00 hours")));
+            Assert.Equal("4:30 PM", grid.Rows[1].Cells[2].Value);
+
+            // A shift that makes no sense keeps what was typed, and closing asks about it.
+            _expected = text => text.StartsWith("Enter when the shift") || text.StartsWith("A shift you typed");
+            TypeInto(grid, 2, 1, "8");
+            grid.CurrentCell = grid.Rows[3].Cells[1];
+            PumpUntil(() => (string?)grid.Rows[2].Cells[5].Value == "Not saved");
+            form.Close();
+            PumpUntil(() => _messages.Count >= 3);
+            Assert.True(form.Visible);
+
+            TypeInto(grid, 2, 2, "12");
+            form.Close();
+            PumpUntil(() => !form.Visible);
+        });
+
+        var shifts = Wait(() => services.GetRequiredService<TimeEntryService>().ListAsync(ada, LastWeek.Start, LastWeek.End));
+        Assert.Equal([8m, 4m], shifts.Select(s => s.Hours));
+        Assert.Equal(30, shifts[0].BreakMinutes);
+    }
+
+    [Fact]
+    public void Last_weeks_hours_can_be_copied_for_the_whole_team()
+    {
+        using var services = BuildServices();
+        var ada = AddPerson(services, TimeRecording.Weekly);
+        var before = LastWeek.Previous().Start;
+        Wait(() => services.GetRequiredService<TimeEntryService>().SetWeeklyHoursAsync(ada, before, 38m));
+        Wait(() => services.GetRequiredService<PayrollService>().FinalizeAsync(before));
+        Wait(async () => { await services.GetRequiredService<PayrollService>().SetSentAsync(before, true); return true; });
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var hours = Page<Home.HoursStep>(form);
+            PumpUntil(() => hours.Visible && Grids(hours)[0].Rows.Count == 1);
+            _expected = text => text.StartsWith("Copy hours from");
+            Click(hours, "Copy last week...");
+            PumpUntil(() => (string?)Grids(hours)[0].Rows[0].Cells[1].Value == "38.00");
+            form.Close();
+        });
+
+        Assert.Equal(38m, WeeklyHours(services, ada));
     }
 
     [Fact]
@@ -303,7 +368,7 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
-    public void Finalizing_shows_what_to_check_and_the_period_can_be_reopened()
+    public void Approving_shows_what_to_check_and_the_period_can_be_reopened()
     {
         using var services = BuildServices();
         AddPerson(services);
@@ -313,21 +378,21 @@ public sealed class SmokeTests : IDisposable
             using var form = services.GetRequiredService<MainForm>();
             form.Show();
             var page = Open<Payroll.PayrollView>(form, "Past pay periods");
-            var finalize = Find<Button>(page, b => b.Text.StartsWith("Finalize"));
+            var approve = Find<Button>(page, b => b.Text.StartsWith("Approve"));
             var reopen = Find<Button>(page, b => b.Text.StartsWith("Reopen"));
             PumpUntil(() => Grids(page)[0].Rows.Count == 1);
             Click(page, "Previous period");
             PumpUntil(() => ((string?)Grids(page)[1].Rows[0].Cells[0].Value)?.StartsWith($"{LastWeek.Start:MMM d, yyyy}") == true);
             Assert.False(reopen.Enabled);
 
-            _expected = text => text.StartsWith("Finalize the pay period") || text.StartsWith("The report was saved");
+            _expected = text => text.StartsWith("Approve the pay period") || text.StartsWith("The report was saved");
             var start = Shell.Start;
             Shell.Start = _ => { };
-            finalize.PerformClick();
+            approve.PerformClick();
             PumpUntil(() => reopen.Enabled && _messages.Count == 2);
             Shell.Start = start;
             Assert.Contains("Ada Lovelace has no hours worked", _messages[0]);
-            Assert.False(finalize.Enabled);
+            Assert.False(approve.Enabled);
 
             Click(page, "Mark as sent");
             PumpUntil(() => HasButton(page, "Mark as not sent"));
@@ -337,7 +402,7 @@ public sealed class SmokeTests : IDisposable
                 Find<TextBox>(dialog).Text = "Forgot the hours";
                 Click(dialog, "OK");
             }, reopen.PerformClick);
-            PumpUntil(() => finalize.Enabled);
+            PumpUntil(() => approve.Enabled);
             Assert.False(reopen.Enabled);
             form.Close();
         });
@@ -349,7 +414,7 @@ public sealed class SmokeTests : IDisposable
         using var services = BuildServices();
         Wait(() => services.GetRequiredService<SettingsService>().InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10));
         var employees = services.GetRequiredService<EmployeeService>();
-        _expected = text => text.StartsWith("Choose the hire date") || text.StartsWith("Enter Ada Lovelace's pay")
+        _expected = text => text.StartsWith("Choose the first day") || text.StartsWith("Enter Ada Lovelace's pay")
             || text.StartsWith("Delete Ada Lovelace?");
 
         RunSta(() =>
@@ -395,14 +460,14 @@ public sealed class SmokeTests : IDisposable
     {
         var starts = new PayStartsDto([new DateOnly(2027, 1, 3), new DateOnly(2026, 12, 27), new DateOnly(2026, 12, 20)], new DateOnly(2026, 12, 27));
         var ada = new EmployeeDto(Guid.NewGuid(), "Ada", "Lovelace", "Ada Lovelace", new DateOnly(1990, 12, 10), new DateOnly(2020, 1, 6), null,
-            EmploymentType.FullTime, CompensationType.Hourly, 20m, true, 50m, 10, TimeRecording.Daily, null, new Dictionary<Guid, decimal>());
+            EmploymentType.FullTime, CompensationType.Hourly, 20m, true, 50m, 10, TimeRecording.Daily, true, null, new Dictionary<Guid, decimal>());
         EmployeeInput? saved = null;
 
         RunSta(() =>
         {
             using var form = new Employees.EmployeeForm(ada, starts, input => { saved = input; return Task.CompletedTask; });
             form.Show();
-            var choice = Find<ComboBox>(form, c => c.Items.Count == 3);
+            var choice = Find<ComboBox>(form, c => c.Items is [Choice<DateOnly>, ..]);
             Assert.Equal("Dec 27, 2026 (this pay period)", choice.Text);
             choice.SelectedIndex = 0;
             Find<Button>(form, b => b.Text == "OK").PerformClick();
@@ -503,6 +568,15 @@ public sealed class SmokeTests : IDisposable
         grid.NotifyCurrentCellDirty(true);
     }
 
+    /// <summary>Types into a cell without leaving it.</summary>
+    private static void TypeInto(DataGridView grid, int row, int column, string text)
+    {
+        grid.CurrentCell = grid.Rows[row].Cells[column];
+        grid.BeginEdit(selectAll: true);
+        grid.EditingControl!.Text = text;
+        grid.NotifyCurrentCellDirty(true);
+    }
+
     /// <summary>Runs <paramref name="open"/>, which shows a modal dialog, and works the dialog from its message loop.</summary>
     private static void WithDialog(string title, Action<Form> use, Action open)
     {
@@ -539,11 +613,12 @@ public sealed class SmokeTests : IDisposable
         var thread = new Thread(() =>
         {
             var previous = Ui.MessageBoxShow;
-            Ui.MessageBoxShow = (_, text, _, icon) =>
+            Ui.MessageBoxShow = (_, text, buttons, icon) =>
             {
                 // Information and Asterisk are the same value, so compare rather than print the name.
                 _messages.Add($"{(icon == MessageBoxIcon.Information || _expected(text) ? "Information" : "Problem")}: {text}");
-                return DialogResult.OK;
+                // "No" to leaving something unsaved, so tests see that it is kept.
+                return buttons == MessageBoxButtons.YesNo ? DialogResult.No : DialogResult.OK;
             };
             WinFormsApp.ThreadException += (_, e) => _messages.Add($"Unhandled: {e.Exception}");
             try

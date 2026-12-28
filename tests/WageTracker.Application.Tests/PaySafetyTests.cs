@@ -266,7 +266,7 @@ public class PaySafetyTests
     {
         var app = new TestApp();
         await app.PayrollService.FinalizeAsync(Sunday);
-        await app.SettingsService.ChangeScheduleAsync(new ScheduleInput(Domain.Payroll.PayFrequency.Monthly));
+        await app.ChangeScheduleAsync(new ScheduleInput(Domain.Payroll.PayFrequency.Monthly));
 
         await Assert.ThrowsAsync<DomainException>(() => app.PayrollService.ReopenAsync(Sunday, "Too late"));
     }
@@ -378,10 +378,9 @@ public class PaySafetyTests
     {
         var app = new TestApp();
         byte[] damaged = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0xBA];
-        var general = new GeneralSettingsInput(new ScheduleInput(Domain.Payroll.PayFrequency.Weekly), 10, 40m, true, null, damaged, 10);
+        var general = new GeneralSettingsInput(new ScheduleInput(Domain.Payroll.PayFrequency.Weekly), 10, 40m, true, null, damaged);
 
         await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.SaveGeneralAsync(general));
-        await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.SetCompanyLogoAsync(damaged));
         Assert.Equal(0, app.Settings.SaveCount);
     }
 

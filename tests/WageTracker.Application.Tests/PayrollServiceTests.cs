@@ -1,5 +1,6 @@
 using WageTracker.Application.Common;
 using WageTracker.Domain.Common;
+using WageTracker.Domain.Company;
 using static WageTracker.Application.Tests.TestApp;
 
 namespace WageTracker.Application.Tests;
@@ -37,7 +38,7 @@ public class PayrollServiceTests
         Assert.Equal(app.Clock.Now, result.Run.LockedAt);
         Assert.Equal("report-2026-09-06.pdf", result.ReportLocation);
         Assert.Same(result.Run, app.Reports.Written.Single().Run);
-        Assert.True(app.Runs.Items.Single().IsLocked);
+        Assert.Single(app.Runs.Items);
     }
 
     [Fact]
@@ -60,14 +61,12 @@ public class PayrollServiceTests
     {
         var app = new TestApp();
         var ada = await app.AddHourlyAsync(20m);
-        app.CurrentSettings.SetCompanyName("Acme Tools");
-        app.CurrentSettings.SetCompanyLogo([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+        app.Company.Current = new CompanyProfile("Acme Tools", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
         await app.PayrollService.FinalizeAsync(Sunday);
 
         await app.EmployeeService.UpdateAsync(ada.Id, new Employees.EmployeeInput(
             "Ada", "King", ada.BirthDate, ada.HireDate, ada.EndDate, ada.EmploymentType, ada.CompensationType, 20m, false, 50m, 10));
-        app.CurrentSettings.SetCompanyName("Acme Hardware");
-        app.CurrentSettings.SetCompanyLogo(null);
+        app.Company.Current = new CompanyProfile("Acme Hardware", null);
         await app.PayrollService.ExportReportAsync(Sunday);
         var report = await app.PayrollService.GetReportAsync(Sunday);
 
@@ -179,7 +178,7 @@ public class PayrollServiceTests
         var app = new TestApp();
         await app.PayrollService.FinalizeAsync(Sunday);
 
-        var settings = await app.SettingsService.ChangeScheduleAsync(new Settings.ScheduleInput(Domain.Payroll.PayFrequency.Monthly));
+        var settings = await app.ChangeScheduleAsync(new Settings.ScheduleInput(Domain.Payroll.PayFrequency.Monthly));
         var locked = await app.PayrollService.GetRunAsync(Sunday.AddDays(2));
         var transition = await app.PayrollService.GetRunAsync(Sunday.AddDays(14));
 

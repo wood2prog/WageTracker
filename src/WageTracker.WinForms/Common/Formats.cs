@@ -27,6 +27,17 @@ internal static class Formats
 
     public static string Hours(decimal hours) => hours.ToString("0.00", CultureInfo.CurrentCulture);
 
+    /// <summary>The overtime rate in words, such as "Time and a half", for a premium on top of the regular rate.</summary>
+    public static string OvertimeRate(decimal premiumPercentage) => premiumPercentage switch
+    {
+        50m => "Time and a half",
+        100m => "Double time",
+        _ => $"{1 + premiumPercentage / 100:0.####} times the pay rate",
+    };
+
+    /// <summary>A date and time, such as "Dec 28, 2026 at 4:05 PM".</summary>
+    public static string When(DateTime time) => $"{ShortDate(DateOnly.FromDateTime(time))} at {Time(time)}";
+
     public static string Money(decimal amount) => amount.ToString("C2", CultureInfo.CurrentCulture);
 
     /// <summary>

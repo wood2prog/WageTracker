@@ -50,7 +50,7 @@ public sealed class CompanyHoliday
         var ruleDate = Rule.DateIn(year);
         if (Math.Abs(date.DayNumber - ruleDate.DayNumber) > MaxObservedShiftDays)
             throw new DomainException(
-                $"The observed date for {Name} must be within {MaxObservedShiftDays} days of {ruleDate:yyyy-MM-dd}.");
+                $"The observed date for {Name} must be within {MaxObservedShiftDays} days of {ruleDate:MMM d, yyyy}.");
         _observedDates[year] = date;
     }
 

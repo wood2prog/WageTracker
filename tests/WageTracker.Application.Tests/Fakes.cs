@@ -1,9 +1,11 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Payroll;
+using WageTracker.Application.Reports;
 using WageTracker.Application.Settings;
 using WageTracker.Application.TimeOff;
 using WageTracker.Application.TimeTracking;
+using WageTracker.Domain.Company;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Domain.TimeOff;
@@ -94,21 +96,20 @@ internal sealed class InMemoryRuns : IPayrollRunRepository
 {
     public List<PayrollRun> Items { get; } = [];
 
-    public Task<PayrollRun?> GetByPeriodStartAsync(DateOnly start) =>
-        Task.FromResult(Items.SingleOrDefault(r => r.Period.Start == start));
+    public Task<PayrollRun?> GetContainingAsync(DateOnly date) =>
+        Task.FromResult(Items.SingleOrDefault(r => r.Period.Contains(date)));
 
     public Task<PayrollRun?> GetEndingOnAsync(DateOnly end) =>
         Task.FromResult(Items.SingleOrDefault(r => r.Period.End == end));
 
-    public Task<IReadOnlyList<PayrollRun>> ListLockedOverlappingAsync(DateOnly from, DateOnly to) =>
-        Task.FromResult<IReadOnlyList<PayrollRun>>(
-            Items.Where(r => r.IsLocked && r.Period.Start <= to && from <= r.Period.End).ToList());
+    public Task<IReadOnlyList<PayPeriod>> ListLockedPeriodsAsync(DateOnly from, DateOnly to) =>
+        Task.FromResult<IReadOnlyList<PayPeriod>>(
+            Items.Select(r => r.Period).Where(p => p.Start <= to && from <= p.End).ToList());
 
-    public Task<PayrollRun?> GetLatestLockedAsync() =>
-        Task.FromResult(Items.Where(r => r.IsLocked).MaxBy(r => r.Period.Start));
+    public Task<PayPeriod?> GetLatestLockedPeriodAsync() => Task.FromResult(Items.Select(r => r.Period).MaxBy(p => p.Start));
 
     public Task<PayrollRun?> GetOldestUnsentAsync() =>
-        Task.FromResult(Items.Where(r => r.IsLocked && r.SentAt is null).MinBy(r => r.Period.Start));
+        Task.FromResult(Items.Where(r => r.SentAt is null).MinBy(r => r.Period.Start));
 
     public Task<bool> HasStatementForAsync(Guid employeeId) =>
         Task.FromResult(Items.Any(r => r.StatementFor(employeeId) is not null));
@@ -169,23 +170,33 @@ internal sealed class RecordingReportWriter : IPayrollReportWriter
         Task.FromResult(FilesAreGone ? null : $"report-{report.Run.Start:yyyy-MM-dd}.pdf");
 }
 
-internal sealed class RecordingHoursReportWriter : IHoursReportWriter
+internal sealed class RecordingTableWriter : ITableReportWriter
 {
-    public List<PayrollReport> Written { get; } = [];
+    public List<(PayrollReport Report, ReportTable Table)> Written { get; } = [];
 
-    public Task<string> WriteAsync(PayrollReport report)
+    public Task<string> WriteAsync(PayrollReport report, ReportTable table)
     {
-        Written.Add(report);
-        return Task.FromResult($"hours-{report.Run.Start:yyyy-MM-dd}.pdf");
+        Written.Add((report, table));
+        return Task.FromResult($"{table.Name}.pdf");
     }
+}
 
-    public List<PayrollReport> WrittenRegularAndOvertime { get; } = [];
+internal sealed class InMemoryCompany : ICompanyProfileRepository
+{
+    public CompanyProfile Current { get; set; } = CompanyProfile.Empty;
 
-    public Task<string> WriteRegularAndOvertimeAsync(PayrollReport report)
-    {
-        WrittenRegularAndOvertime.Add(report);
-        return Task.FromResult($"regular-and-overtime-{report.Run.Start:yyyy-MM-dd}.pdf");
-    }
+    public Task<CompanyProfile> GetAsync() => Task.FromResult(Current);
+
+    public Task SaveAsync(CompanyProfile profile) { Current = profile; return Task.CompletedTask; }
+}
+
+internal sealed class InMemoryPreferences : IAppPreferencesRepository
+{
+    public AppPreferences Current { get; set; } = AppPreferences.Default;
+
+    public Task<AppPreferences> GetAsync() => Task.FromResult(Current);
+
+    public Task SaveAsync(AppPreferences preferences) { Current = preferences; return Task.CompletedTask; }
 }
 
 internal sealed class RecordingBackup : IDatabaseBackup
@@ -217,20 +228,23 @@ internal sealed class TestApp
     public InMemoryWeeklyHours WeeklyHours { get; } = new();
     public InMemoryTimeOff TimeOff { get; } = new();
     public InMemorySettings Settings { get; } = new();
+    public InMemoryCompany Company { get; } = new();
+    public InMemoryPreferences Preferences { get; } = new();
     public InMemoryRuns Runs { get; } = new();
     public InMemoryCheckAnswers CheckAnswers { get; } = new();
     public RecordingReportWriter Reports { get; } = new();
     public RecordingBackup Backup { get; } = new();
 
-    public BackupService BackupService => new(Settings, Backup, Clock);
+    public BackupService BackupService => new(Preferences, Backup, Clock);
 
     public EmployeeService EmployeeService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
-    public TimeEntryService TimeEntryService => new(TimeEntries, WeeklyHours, Employees, Runs, Clock);
+    public TimeEntryService TimeEntryService => new(TimeEntries, WeeklyHours, Employees, TimeOff, Settings, Runs, Clock);
     public TeamHoursService TeamHoursService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, Clock);
     public TimeOffService TimeOffService => new(TimeOff, Employees, Settings, Runs);
-    public SettingsService SettingsService => new(Settings, Runs, new FakeImageValidator());
+    public SettingsService SettingsService => new(Settings, Company, Runs, new FakeImageValidator());
+    public PreferencesService PreferencesService => new(Preferences);
     public HolidayService HolidayService => new(Settings);
-    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Runs, CheckAnswers, Reports, BackupService, Clock);
+    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Company, Runs, CheckAnswers, Reports, BackupService, Clock);
 
     public PayrollSettings CurrentSettings => Settings.Current!;
 
@@ -252,5 +266,13 @@ internal sealed class TestApp
             var start = (sunday ?? Sunday).AddDays(i).ToDateTime(new TimeOnly(8, 0));
             await TimeEntryService.RecordAsync(employeeId, start, start.AddHours((double)hoursPerDay));
         }
+    }
+
+    /// <summary>Changes the pay schedule and leaves the other general settings as they are.</summary>
+    public async Task<PayrollSettingsDto> ChangeScheduleAsync(ScheduleInput schedule)
+    {
+        var (payroll, name, logo) = await SettingsService.GetGeneralAsync();
+        return (await SettingsService.SaveGeneralAsync(new GeneralSettingsInput(schedule, payroll.PayoutDayOfMonth, payroll.OvertimeThresholdHours,
+            payroll.TimeOffCountsTowardOvertime, name, logo))).Payroll;
     }
 }

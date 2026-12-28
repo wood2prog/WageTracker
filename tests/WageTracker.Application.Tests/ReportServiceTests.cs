@@ -57,15 +57,17 @@ public class ReportServiceTests
         var app = new TestApp();
         var ada = await app.AddHourlyAsync(20m);
         await app.WorkWeekAsync(ada.Id, 9m);
-        var writer = new RecordingHoursReportWriter();
+        var writer = new RecordingTableWriter();
         var service = new ReportService([new HoursSummaryReport(app.PayrollService, writer)]);
 
         Assert.False(Assert.Single(service.List()).RequiresFinalizedPeriod);
         await service.CreateAsync("Hours summary", Sunday);
 
-        var run = Assert.Single(writer.Written).Run;
-        Assert.False(run.IsLocked);
-        Assert.Equal(45m, run.Statements.Single().Weeks.Sum(w => w.TotalHours));
+        var (report, table) = Assert.Single(writer.Written);
+        Assert.False(report.Run.IsLocked);
+        var row = Assert.Single(table.Rows);
+        Assert.Equal("Ada Lovelace", row.Label);
+        Assert.Equal([45m], row.Values);
     }
 
     [Fact]
@@ -74,15 +76,15 @@ public class ReportServiceTests
         var app = new TestApp();
         var ada = await app.AddHourlyAsync(20m);
         await app.WorkWeekAsync(ada.Id, 9m);
-        var writer = new RecordingHoursReportWriter();
+        var writer = new RecordingTableWriter();
         var service = new ReportService([new RegularAndOvertimeHoursReport(app.PayrollService, writer)]);
 
         Assert.False(Assert.Single(service.List()).RequiresFinalizedPeriod);
         await service.CreateAsync("Regular and overtime hours", Sunday);
 
-        Assert.Empty(writer.Written);
-        var week = Assert.Single(Assert.Single(Assert.Single(writer.WrittenRegularAndOvertime).Run.Statements).Weeks);
-        Assert.Equal((40m, 5m, 45m), (week.RegularHours, week.OvertimeHours, week.TotalHours));
+        var table = Assert.Single(writer.Written).Table;
+        Assert.Equal(["Hourly rate", "Regular", "Overtime", "Total hours"], table.Columns.Select(c => c.Title));
+        Assert.Equal([20m, 40m, 5m, 45m], Assert.Single(table.Rows).Values);
     }
 
     private sealed class StubReport(string name, bool requiresFinalizedPeriod = false) : IPeriodReport

@@ -162,7 +162,7 @@ public sealed class Employee
     public void EnsureEmployedOn(DateOnly date)
     {
         if (!IsEmployedOn(date))
-            throw new DomainException($"{FullName} is not employed on {date:yyyy-MM-dd}.");
+            throw new DomainException($"{FullName} doesn't work for you on {date:MMM d, yyyy}.");
     }
 
     public PayTerms PayTermsOn(DateOnly date) =>
@@ -243,11 +243,11 @@ public sealed class Employee
         if (type.IsArchived)
             throw new DomainException($"{type.Name} is archived and can no longer be booked.");
         if (holidays.IsHoliday(date))
-            throw new DomainException($"{date:yyyy-MM-dd} is a company holiday.");
+            throw new DomainException($"{date:MMM d, yyyy} is a company holiday.");
 
         var existing = existingTimeOff.Where(t => t.EmployeeId == Id).ToList();
         if (existing.Any(t => t.Date == date))
-            throw new DomainException($"{FullName} already has time off on {date:yyyy-MM-dd}.");
+            throw new DomainException($"{FullName} already has time off on {date:MMM d, yyyy}.");
         if (type.IsVacation && VacationBalance(date.Year, type, existing).Remaining == 0)
             throw new DomainException($"{FullName} has no vacation days left in {date.Year}.");
 

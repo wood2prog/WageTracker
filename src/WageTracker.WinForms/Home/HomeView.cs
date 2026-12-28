@@ -48,6 +48,7 @@ internal sealed class HomeView : UserControl, IView
 
         _hours.Next += async () => await GoAsync(PathStep.Check);
         _hours.AddPerson += async () => await AddPersonAsync();
+        _hours.Copied += async () => await GoAsync(PathStep.Hours);
         _hours.OtherStart += async () => { _startWith = _state?.OtherStart; await OpenNextStepAsync(); };
         _hours.ShiftsWanted += async (employeeId, week) => await EditTimeAsync(employeeId, week, PathStep.Hours);
         _check.Next += async () => await GoAsync(PathStep.Approve);

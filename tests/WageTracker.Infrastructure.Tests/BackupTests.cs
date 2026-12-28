@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
-using WageTracker.Domain.Payroll;
+using WageTracker.Application.Settings;
+using WageTracker.Domain.Company;
 using WageTracker.Infrastructure.Persistence;
 
 namespace WageTracker.Infrastructure.Tests;
@@ -14,11 +15,9 @@ public sealed class BackupTests : IDisposable
 
     private SqliteDatabaseBackup Backup => new(_db.Options, _db.Factory);
 
-    private async Task SaveSettingsAsync(string companyName)
+    private async Task SaveCompanyAsync(string companyName)
     {
-        var settings = PayrollSettings.CreateDefault(PayPeriodSchedule.Weekly(), 10);
-        settings.SetCompanyName(companyName);
-        await new SqlitePayrollSettingsRepository(_db.Factory).SaveAsync(settings);
+        await new SqliteCompanyProfileRepository(_db.Factory).SaveAsync(new CompanyProfile(companyName, null));
     }
 
     [Fact]
@@ -28,14 +27,13 @@ public sealed class BackupTests : IDisposable
     [Fact]
     public async Task A_backup_is_a_dated_working_copy_of_the_database()
     {
-        await SaveSettingsAsync("Acme Tools");
+        await SaveCompanyAsync("Acme Tools");
 
         var path = await Backup.BackupAsync(Timestamp, 10);
 
         Assert.Equal(Path.Combine(_db.Options.BackupsFolder, "WageTracker 2026-09-29 17-30-05.db"), path);
         var restored = new SqliteConnectionFactory(new StorageOptions { DatabasePath = path! });
-        var settings = await new SqlitePayrollSettingsRepository(restored).GetAsync();
-        Assert.Equal("Acme Tools", settings!.CompanyName);
+        Assert.Equal("Acme Tools", (await new SqliteCompanyProfileRepository(restored).GetAsync()).Name);
     }
 
     [Fact]
@@ -67,11 +65,11 @@ public sealed class BackupTests : IDisposable
     [Fact]
     public async Task An_unchanged_database_is_not_backed_up_again()
     {
-        await SaveSettingsAsync("Acme Tools");
+        await SaveCompanyAsync("Acme Tools");
 
         var first = await Backup.BackupAsync(Timestamp, 10);
         var second = await Backup.BackupAsync(Timestamp.AddDays(1), 10);
-        await SaveSettingsAsync("Acme Hardware");
+        await SaveCompanyAsync("Acme Hardware");
         var third = await Backup.BackupAsync(Timestamp.AddDays(2), 10);
 
         Assert.Equal(first, second);
@@ -128,14 +126,14 @@ public sealed class BackupTests : IDisposable
     [Fact]
     public async Task A_new_database_needs_no_upgrade_copy()
     {
-        await SaveSettingsAsync("Acme Tools");
+        await SaveCompanyAsync("Acme Tools");
 
         Assert.Equal([_db.Options.DatabasePath], Directory.GetFiles(_db.Folder, "*.db"));
     }
 
     private async Task ChangeAndBackUpAsync(DateTime timestamp, int daysToKeep)
     {
-        await SaveSettingsAsync($"Acme {timestamp:s}");
+        await SaveCompanyAsync($"Acme {timestamp:s}");
         await Backup.BackupAsync(timestamp, daysToKeep);
     }
 
@@ -145,7 +143,7 @@ public sealed class BackupTests : IDisposable
     [Fact]
     public async Task Other_files_in_the_backups_folder_are_never_deleted()
     {
-        await SaveSettingsAsync("Acme Tools");
+        await SaveCompanyAsync("Acme Tools");
         Directory.CreateDirectory(_db.Options.BackupsFolder);
         var keepMe = Path.Combine(_db.Options.BackupsFolder, "WageTracker before upgrade.db");
         File.WriteAllText(keepMe, "mine");
@@ -158,20 +156,20 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
-    public async Task Settings_round_trip_company_details_and_backup_count()
+    public async Task Company_details_and_preferences_round_trip()
     {
-        var repo = new SqlitePayrollSettingsRepository(_db.Factory);
-        var settings = PayrollSettings.CreateDefault(PayPeriodSchedule.Weekly(), 10);
-        settings.SetCompanyName("Acme Tools");
-        settings.SetCompanyLogo(TempDatabase.Png);
-        settings.SetBackupsToKeep(30);
-        await repo.SaveAsync(settings);
+        var company = new SqliteCompanyProfileRepository(_db.Factory);
+        var preferences = new SqliteAppPreferencesRepository(_db.Factory);
+        Assert.Null((await company.GetAsync()).Name);
+        Assert.Equal(AppPreferences.Default, await preferences.GetAsync());
 
-        var loaded = (await repo.GetAsync())!;
+        await company.SaveAsync(new CompanyProfile("Acme Tools", TempDatabase.Png));
+        await preferences.SaveAsync(new AppPreferences(30));
 
-        Assert.Equal("Acme Tools", loaded.CompanyName);
-        Assert.Equal(TempDatabase.Png, loaded.CompanyLogo);
-        Assert.Equal(30, loaded.BackupsToKeep);
+        var loaded = await company.GetAsync();
+        Assert.Equal("Acme Tools", loaded.Name);
+        Assert.Equal(TempDatabase.Png, loaded.Logo);
+        Assert.Equal(new AppPreferences(30), await preferences.GetAsync());
     }
 
     [Fact]
@@ -192,9 +190,8 @@ public sealed class BackupTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var loaded = (await new SqlitePayrollSettingsRepository(_db.Factory).GetAsync())!;
-
-        Assert.Equal(PayrollSettings.DefaultBackupsToKeep, loaded.BackupsToKeep);
-        Assert.Null(loaded.CompanyName);
+        Assert.NotNull(await new SqlitePayrollSettingsRepository(_db.Factory).GetAsync());
+        Assert.Equal(AppPreferences.DefaultBackupDays, (await new SqliteAppPreferencesRepository(_db.Factory).GetAsync()).BackupDays);
+        Assert.Null((await new SqliteCompanyProfileRepository(_db.Factory).GetAsync()).Name);
     }
 }

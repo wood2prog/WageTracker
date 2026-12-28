@@ -69,7 +69,7 @@ public sealed class EmployeeService(
         var employee = await employees.RequireAsync(id);
         if (await runs.HasStatementForAsync(id))
             throw new DomainException(
-                $"{employee.FullName} is in a finalized pay period, so their record has to be kept. " +
+                $"{employee.FullName} is in an approved pay period, so their record has to be kept. " +
                 "If they have left, edit them and set their last day.");
         if (await HasTimeAsync(id, DateOnly.MinValue, DateOnly.MaxValue))
             throw new DomainException(
@@ -113,7 +113,7 @@ public sealed class EmployeeService(
         {
             if (employee.EndDate <= lockedThrough)
                 throw new DomainException(
-                    $"{employee.FullName}'s last day is in a finalized pay period, and their final pay was figured from it. " +
+                    $"{employee.FullName}'s last day is in an approved pay period, and their final pay was figured from it. " +
                     "If they have come back, add them again with their new hire date.");
             if (endDate is { } lastDay)
             {
@@ -135,7 +135,7 @@ public sealed class EmployeeService(
     {
         if (lastDay <= lockedThrough)
             throw new DomainException(
-                $"The pay period with {lastDay:MMM d, yyyy} is already finalized, so final pay such as unused vacation could not be paid. " +
+                $"The pay period with {lastDay:MMM d, yyyy} is already approved, so final pay such as unused vacation could not be paid. " +
                 "Reopen that period on the Payroll tab if it is the latest one, " +
                 $"or choose a last day of {lockedThrough.Value.AddDays(1):MMM d, yyyy} or later.");
     }
@@ -158,7 +158,7 @@ public sealed class EmployeeService(
         var start = input.PayStartsOn ?? current.PeriodContaining(clock.Today).Start;
         if (await runs.LockedThroughAsync() is { } lockedThrough && start <= lockedThrough)
             throw new DomainException(
-                $"The pay period with {start:MMM d, yyyy} is already finalized. The new pay can start {lockedThrough.AddDays(1):MMM d, yyyy} or later.");
+                $"The pay period with {start:MMM d, yyyy} is already approved. The new pay can start {lockedThrough.AddDays(1):MMM d, yyyy} or later.");
         if (start > input.HireDate && current.PeriodContaining(start) is var period && period.Start != start)
             throw new DomainException(
                 $"New pay starts with a pay period. Choose {period.Start:MMM d, yyyy} or {period.End.AddDays(1):MMM d, yyyy}.");

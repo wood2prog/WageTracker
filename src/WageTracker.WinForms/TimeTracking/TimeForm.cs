@@ -6,12 +6,13 @@ namespace WageTracker.WinForms.TimeTracking;
 internal sealed class TimeForm : AppForm
 {
     private readonly TimeView _view;
+    private bool _isDone;
 
     public TimeForm(TimeView view, Guid employeeId, DateOnly date)
     {
         _view = view;
         Text = "Hours and days off";
-        Size = new Size(900, 640);
+        Size = new Size(960, 700);
         MinimumSize = new Size(700, 480);
         MinimizeBox = false;
         ShowInTaskbar = false;
@@ -27,6 +28,23 @@ internal sealed class TimeForm : AppForm
         Controls.Add(view);
         Controls.Add(buttons);
         CancelButton = done;
+    }
+
+    /// <summary>Saves what is still being typed. If it can't be saved, the user can go back to it.</summary>
+    protected override async void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel || _isDone)
+            return;
+        var commit = _view.CommitAsync();
+        if (commit.IsCompleted)
+        {
+            e.Cancel = !await commit;
+            return;
+        }
+        e.Cancel = true;
+        if (_isDone = await commit)
+            Close();
     }
 
     protected override async void OnLoad(EventArgs e)

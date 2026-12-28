@@ -19,9 +19,6 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
             PayoutDay = r.Int("payout_day_of_month"),
             Threshold = r.Decimal("overtime_threshold_hours"),
             TimeOffCounts = r.Bool("time_off_counts_toward_overtime"),
-            CompanyName = r.TextOrNull("company_name"),
-            CompanyLogo = r.BlobOrNull("company_logo"),
-            BackupsToKeep = r.Int("backups_to_keep"),
         })).SingleOrDefault();
         if (row is null)
             return null;
@@ -47,7 +44,7 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
         };
 
         return new PayrollSettings(schedule, row.PayoutDay, types, new HolidayCalendar(holidays),
-            row.Threshold, row.TimeOffCounts, row.EffectiveFrom, row.CompanyName, row.CompanyLogo, row.BackupsToKeep);
+            row.Threshold, row.TimeOffCounts, row.EffectiveFrom);
     }
 
     public async Task SaveAsync(PayrollSettings settings)
@@ -57,20 +54,16 @@ public sealed class SqlitePayrollSettingsRepository(SqliteConnectionFactory db) 
 
         connection.Execute(tx, """
             INSERT INTO settings (id, frequency, biweekly_anchor, schedule_effective_from, payout_day_of_month,
-                overtime_threshold_hours, time_off_counts_toward_overtime, company_name, company_logo, backups_to_keep)
-            VALUES (1, $frequency, $anchor, $effective, $payoutDay, $threshold, $counts, $companyName, $companyLogo, $backups)
+                overtime_threshold_hours, time_off_counts_toward_overtime)
+            VALUES (1, $frequency, $anchor, $effective, $payoutDay, $threshold, $counts)
             ON CONFLICT (id) DO UPDATE SET frequency = excluded.frequency, biweekly_anchor = excluded.biweekly_anchor,
                 schedule_effective_from = excluded.schedule_effective_from, payout_day_of_month = excluded.payout_day_of_month,
                 overtime_threshold_hours = excluded.overtime_threshold_hours,
-                time_off_counts_toward_overtime = excluded.time_off_counts_toward_overtime,
-                company_name = excluded.company_name, company_logo = excluded.company_logo,
-                backups_to_keep = excluded.backups_to_keep
+                time_off_counts_toward_overtime = excluded.time_off_counts_toward_overtime
             """,
             ("$frequency", settings.Schedule.Frequency), ("$anchor", settings.Schedule.Anchor),
             ("$effective", settings.ScheduleEffectiveFrom), ("$payoutDay", settings.PayoutDayOfMonth),
-            ("$threshold", settings.OvertimeThresholdHours), ("$counts", settings.TimeOffCountsTowardOvertime),
-            ("$companyName", settings.CompanyName), ("$companyLogo", settings.CompanyLogo),
-            ("$backups", settings.BackupsToKeep));
+            ("$threshold", settings.OvertimeThresholdHours), ("$counts", settings.TimeOffCountsTowardOvertime));
 
         // Types are never deleted (days off refer to them), so they are upserted.
         for (var i = 0; i < settings.TimeOffTypes.Count; i++)

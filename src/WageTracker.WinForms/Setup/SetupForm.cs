@@ -1,3 +1,4 @@
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Settings;
 using WageTracker.WinForms.Common;
@@ -16,6 +17,8 @@ internal sealed class SetupForm : AppForm
     private readonly SettingsService _settings;
     private readonly HolidayService _holidays;
     private readonly EmployeeService _employees;
+    private readonly PreferencesService _preferences;
+    private readonly IClock _clock;
     private readonly PathBar _path;
     private readonly ScheduleStep _schedule;
     private readonly PaydayStep _payday;
@@ -25,11 +28,14 @@ internal sealed class SetupForm : AppForm
     private bool _saving;
     private bool _saved;
 
-    public SetupForm(SettingsService settings, HolidayService holidays, EmployeeService employees)
+    public SetupForm(
+        SettingsService settings, HolidayService holidays, EmployeeService employees, PreferencesService preferences, IClock clock)
     {
         _settings = settings;
         _holidays = holidays;
         _employees = employees;
+        _preferences = preferences;
+        _clock = clock;
 
         Text = "Welcome to WageTracker";
         StartPosition = FormStartPosition.CenterScreen;
@@ -38,7 +44,7 @@ internal sealed class SetupForm : AppForm
         Padding = new Padding(16, 8, 16, 14);
         BackColor = SystemColors.Window;
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = clock.Today;
         _schedule = new ScheduleStep(today);
         _payday = new PaydayStep(today);
         _holidayChoice = new HolidaysStep(today);
@@ -101,7 +107,7 @@ internal sealed class SetupForm : AppForm
 
     private void OnMoreOptions()
     {
-        using var form = new SettingsForm(_settings, _holidays);
+        using var form = new SettingsForm(_settings, _holidays, _preferences, _clock);
         form.ShowDialog(this);
     }
 }

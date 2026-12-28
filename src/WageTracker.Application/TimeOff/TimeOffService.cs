@@ -1,5 +1,6 @@
 using WageTracker.Application.Abstractions;
 using WageTracker.Application.Common;
+using WageTracker.Application.Settings;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Domain.TimeOff;
@@ -30,6 +31,21 @@ public sealed class TimeOffService(
         return (await timeOff.ListForEmployeeAsync(employeeId, from, to))
             .OrderBy(t => t.Date)
             .Select(t => TimeOffDto.From(t, employee, current))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The types the employee can book on some day from <paramref name="from"/> through <paramref name="to"/>. There are none if
+    /// they don't get paid time off then. Holidays come from the company calendar, so that type is never booked.
+    /// </summary>
+    public async Task<IReadOnlyList<TimeOffTypeDto>> ListBookableTypesAsync(Guid employeeId, DateOnly from, DateOnly to)
+    {
+        var employee = await employees.RequireAsync(employeeId);
+        if (!employee.AsOf(from).GetsCompensatedTimeOff && !employee.AsOf(to).GetsCompensatedTimeOff)
+            return [];
+        return (await settings.RequireAsync()).TimeOffTypes
+            .Where(t => t is { IsHoliday: false, IsArchived: false })
+            .Select(TimeOffTypeDto.From)
             .ToList();
     }
 

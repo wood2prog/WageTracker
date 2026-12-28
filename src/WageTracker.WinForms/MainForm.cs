@@ -1,3 +1,4 @@
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Payroll;
 using WageTracker.Application.Reports;
@@ -28,6 +29,8 @@ internal sealed class MainForm : AppForm
     private readonly TimeOffService _timeOff;
     private readonly SettingsService _settings;
     private readonly HolidayService _holidays;
+    private readonly PreferencesService _preferences;
+    private readonly IClock _clock;
     private readonly HomeView _home;
     private readonly FlowLayoutPanel _nav;
     private readonly Panel _pages = new() { Dock = DockStyle.Fill };
@@ -40,15 +43,19 @@ internal sealed class MainForm : AppForm
         TimeOffService timeOff,
         SettingsService settings,
         HolidayService holidays,
+        PreferencesService preferences,
         PayrollService payroll,
         ReportService reports,
-        StorageOptions storage)
+        StorageOptions storage,
+        IClock clock)
     {
         _employees = employees;
         _timeEntries = timeEntries;
         _timeOff = timeOff;
         _settings = settings;
         _holidays = holidays;
+        _preferences = preferences;
+        _clock = clock;
 
         Text = Ui.AppName;
         StartPosition = FormStartPosition.CenterScreen;
@@ -58,8 +65,8 @@ internal sealed class MainForm : AppForm
         _nav = Build.Bar();
         _nav.Padding = new Padding(12, 6, 12, 6);
         _home = new HomeView(payroll, employees, timeEntries, team) { OpenTime = OpenTimeAsync };
-        var people = AddPage("People", new EmployeesView(employees, settings) { OpenTime = OpenTimeAsync, Padding = new Padding(12) });
-        AddPage("Past pay periods", new PayrollView(payroll, reports) { Padding = new Padding(12) });
+        var people = AddPage("People", new EmployeesView(employees, settings, clock) { OpenTime = OpenTimeAsync, Padding = new Padding(12) });
+        AddPage("Past pay periods", new PayrollView(payroll, reports, clock) { Padding = new Padding(12) });
         var home = AddPage("This pay period", _home);
         _nav.Controls.SetChildIndex(home, 0);
         _nav.Controls.Add(Build.Button("Settings...", OnSettings));
@@ -128,14 +135,14 @@ internal sealed class MainForm : AppForm
 
     private Task OpenTimeAsync(Guid employeeId, DateOnly date)
     {
-        using var form = new TimeForm(new TimeView(_employees, _timeEntries, _timeOff, _settings, _holidays), employeeId, date);
+        using var form = new TimeForm(new TimeView(_employees, _timeEntries, _timeOff, _holidays, _clock), employeeId, date);
         form.ShowDialog(this);
         return Task.CompletedTask;
     }
 
     private async void OnSettings(object? sender, EventArgs e)
     {
-        using (var form = new SettingsForm(_settings, _holidays))
+        using (var form = new SettingsForm(_settings, _holidays, _preferences, _clock))
             form.ShowDialog(this);
         await ReloadCurrentAsync();
     }

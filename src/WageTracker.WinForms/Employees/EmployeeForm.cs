@@ -17,8 +17,8 @@ internal sealed class EmployeeForm : DialogForm
     private readonly ComboBox _compensationType = Build.DropDown(140);
     private readonly NumericUpDown _amount = Build.Number(0, 100_000_000, places: 2, width: 140);
     private readonly Label _amountUnit = Build.Text();
-    private readonly CheckBox _overtimeEligible = new() { Text = "Eligible for overtime", AutoSize = true };
-    private readonly NumericUpDown _overtimePercentage = Build.Number(0, 1000, places: 2);
+    private readonly CheckBox _overtimeEligible = new() { Text = "Gets paid extra for overtime", AutoSize = true };
+    private readonly ComboBox _overtimeRate = Build.DropDown(180);
     private readonly NumericUpDown _vacationDays = Build.Number(0, 366);
     private readonly ComboBox _timeRecording = Build.DropDown(220);
     private readonly ComboBox _payStarts = Build.DropDown(260);
@@ -37,24 +37,23 @@ internal sealed class EmployeeForm : DialogForm
         _compensationType.SetChoices([new("Hourly", CompensationType.Hourly), new Choice<CompensationType>("Salary", CompensationType.Salary)]);
         _compensationType.SelectedIndexChanged += (_, _) => ShowCompensationType();
         _timeRecording.SetChoices([
-            new("Daily (start and end times)", TimeRecording.Daily),
-            new Choice<TimeRecording>("Weekly (one total per week)", TimeRecording.Weekly)]);
+            new("Shifts (start and end times)", TimeRecording.Daily),
+            new Choice<TimeRecording>("One total for each week", TimeRecording.Weekly)]);
 
         Field("First name", _firstName);
         Field("Last name", _lastName);
-        Field("Hire date", _hireDate);
+        Field("First day", _hireDate);
         Note("The first day they worked for you. Hours before it can't be entered.");
         Field("Last day", _endDate);
         Note("Leave this blank while they still work for you.");
         Field("Birth date", _birthDate);
         Note("Optional. It isn't used to figure pay.");
         Field("Employment", _employmentType);
-        Note("Only full-time employees get holidays, vacation, and other paid time off.");
+        Note("Only full-time people get holidays, vacation, and other paid time off.");
         Field("Pay type", _compensationType);
         Field("Pay", Build.Row(_amount, _amountUnit));
         Field("", _overtimeEligible);
-        Field("Overtime premium (%)", _overtimePercentage);
-        Note("The premium on top of the regular rate. 50 means overtime pays 1.5 times the rate.");
+        Field("Overtime pays", _overtimeRate);
         if (payStarts is not null)
         {
             _payStarts.SetChoices(payStarts.Starts.Select(s => new Choice<DateOnly>(
@@ -69,13 +68,13 @@ internal sealed class EmployeeForm : DialogForm
         }
         Field("Vacation days per year", _vacationDays);
         Field("Enter hours", _timeRecording);
-        Note("Daily: record each shift's start and end. Weekly: enter the total hours worked each week, such as from a timesheet.");
+        Note("Choose one total if you already have it, such as from a timesheet.");
 
         if (existing is null)
         {
             _employmentType.Select(EmploymentType.FullTime);
             _compensationType.Select(CompensationType.Hourly);
-            _overtimePercentage.Value = 50;
+            SetOvertimeRates(50);
             _vacationDays.Value = 10;
             _timeRecording.Select(TimeRecording.Daily);
         }
@@ -90,7 +89,7 @@ internal sealed class EmployeeForm : DialogForm
             _compensationType.Select(existing.CompensationType);
             _amount.Value = existing.CompensationAmount;
             _overtimeEligible.Checked = existing.OvertimeEligible;
-            _overtimePercentage.Value = existing.OvertimePercentage;
+            SetOvertimeRates(existing.OvertimePercentage);
             _vacationDays.Value = existing.VacationDaysPermitted;
             _timeRecording.Select(existing.TimeRecording);
         }
@@ -101,16 +100,24 @@ internal sealed class EmployeeForm : DialogForm
         _firstName.Text,
         _lastName.Text,
         _birthDate.Date,
-        _hireDate.Date ?? throw new InputException("Choose the hire date: the first day they worked for you."),
+        _hireDate.Date ?? throw new InputException("Choose the first day they worked for you."),
         _endDate.Date,
         _employmentType.SelectedValue<EmploymentType>(),
         _compensationType.SelectedValue<CompensationType>(),
         _amount.Value,
         _overtimeEligible.Checked,
-        _overtimePercentage.Value,
+        _overtimeRate.SelectedValue<decimal>(),
         (int)_vacationDays.Value,
         _timeRecording.SelectedValue<TimeRecording>(),
         _payStarts.Items.Count > 0 ? _payStarts.SelectedValue<DateOnly>() : null));
+
+    /// <summary>The usual overtime rates, and the person's own if it is another one.</summary>
+    private void SetOvertimeRates(decimal current)
+    {
+        _overtimeRate.SetChoices(new[] { 0m, 50m, 100m, current }.Distinct().Order()
+            .Select(p => new Choice<decimal>(p == 0 ? "The regular rate" : Formats.OvertimeRate(p), p)));
+        _overtimeRate.Select(current);
+    }
 
     /// <summary>Hourly employees always earn overtime; salaried employees only when marked eligible.</summary>
     private void ShowCompensationType()

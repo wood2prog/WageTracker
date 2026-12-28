@@ -12,129 +12,65 @@ public sealed record PayrollReopening(
     public const int MaxReasonLength = 500;
 }
 
-public enum PayrollRunStatus
-{
-    Open,
-    Locked,
-}
-
 /// <summary>
-/// Payroll for one pay period. It is locked when the report for the payroll accountant is created,
-/// which stores every employee's statement and the company details for the report header as a
-/// snapshot. After that, nothing dated inside the period can change.
+/// Finalized payroll for one pay period. It is made when the report for the payroll accountant is created, and stores every
+/// employee's statement and the company details for the report header as a snapshot. While it exists its period is locked:
+/// nothing dated inside it can change.
 /// </summary>
-public sealed class PayrollRun
+public sealed class PayrollRun(
+    Guid id,
+    PayPeriod period,
+    DateOnly payoutDate,
+    DateTime? lockedAt,
+    string? companyName,
+    byte[]? companyLogo,
+    IReadOnlyList<PayStatement> statements,
+    DateTime? sentAt = null)
 {
-    private readonly List<PayStatement> _statements;
+    public Guid Id { get; } = id;
 
-    public PayrollRun(PayPeriod period, DateOnly payoutDate)
-        : this(Guid.NewGuid(), period, payoutDate, PayrollRunStatus.Open, null, null, null, [])
-    {
-    }
+    public PayPeriod Period { get; } = period;
 
-    public PayrollRun(
-        Guid id,
-        PayPeriod period,
-        DateOnly payoutDate,
-        PayrollRunStatus status,
-        DateTime? lockedAt,
-        string? companyName,
-        byte[]? companyLogo,
-        IEnumerable<PayStatement> statements,
-        DateTime? sentAt = null)
-    {
-        Id = id;
-        Period = period;
-        PayoutDate = payoutDate;
-        Status = status;
-        LockedAt = lockedAt;
-        CompanyName = companyName;
-        CompanyLogo = companyLogo;
-        _statements = statements.ToList();
-        SentAt = sentAt;
-    }
+    public DateOnly PayoutDate { get; } = payoutDate;
 
-    public Guid Id { get; }
-
-    public PayPeriod Period { get; }
-
-    public DateOnly PayoutDate { get; }
-
-    public PayrollRunStatus Status { get; private set; }
-
-    public bool IsLocked => Status == PayrollRunStatus.Locked;
-
-    public DateTime? LockedAt { get; private set; }
+    public DateTime? LockedAt { get; } = lockedAt;
 
     /// <summary>When the user said the report went to the payroll accountant, or null if it hasn't yet.</summary>
-    public DateTime? SentAt { get; private set; }
+    public DateTime? SentAt { get; private set; } = sentAt;
 
     /// <summary>The company name when the run was locked.</summary>
-    public string? CompanyName { get; private set; }
+    public string? CompanyName { get; } = companyName;
 
     /// <summary>The company logo when the run was locked.</summary>
-    public byte[]? CompanyLogo { get; private set; }
+    public byte[]? CompanyLogo { get; } = companyLogo;
 
-    public IReadOnlyList<PayStatement> Statements => _statements;
+    public IReadOnlyList<PayStatement> Statements { get; } = statements;
 
-    public PayStatement? StatementFor(Guid employeeId) => _statements.SingleOrDefault(s => s.EmployeeId == employeeId);
+    public PayStatement? StatementFor(Guid employeeId) => Statements.SingleOrDefault(s => s.EmployeeId == employeeId);
 
-    /// <summary>
-    /// Locks the run with the final statements and the company details for the report header. Called when
-    /// the payroll report is created.
-    /// </summary>
-    public void Lock(IEnumerable<PayStatement> statements, DateTime lockedAt, string? companyName, byte[]? companyLogo)
+    /// <summary>Finalizes a period with everyone's statements and the company details for the report header.</summary>
+    public static PayrollRun Lock(
+        PayPeriod period, DateOnly payoutDate, IReadOnlyList<PayStatement> statements, DateTime lockedAt, string? companyName, byte[]? companyLogo)
     {
-        if (IsLocked)
-            throw new DomainException($"Pay period {Period} is already locked.");
-
-        var final = statements.ToList();
-        if (final.Any(s => s.Period != Period))
-            throw new DomainException($"Every statement must be for pay period {Period}.");
-        if (final.GroupBy(s => s.EmployeeId).Any(g => g.Count() > 1))
+        if (statements.Any(s => s.Period != period))
+            throw new DomainException($"Every statement must be for pay period {period}.");
+        if (statements.GroupBy(s => s.EmployeeId).Any(g => g.Count() > 1))
             throw new DomainException("An employee can have only one statement per pay period.");
-
-        _statements.Clear();
-        _statements.AddRange(final);
-        Status = PayrollRunStatus.Locked;
-        LockedAt = lockedAt;
-        CompanyName = companyName;
-        CompanyLogo = companyLogo;
+        return new PayrollRun(Guid.NewGuid(), period, payoutDate, lockedAt, companyName, companyLogo, statements);
     }
 
     /// <summary>Notes that the report was sent to the payroll accountant, or with null that it wasn't after all.</summary>
-    public void SetSent(DateTime? sentAt)
-    {
-        if (!IsLocked)
-            throw new DomainException($"Pay period {Period} is not finalized, so there is no report to send.");
-        SentAt = sentAt;
-    }
+    public void SetSent(DateTime? sentAt) => SentAt = sentAt;
 
-    /// <summary>Checks that the run can be opened again, and returns the record of it to keep.</summary>
+    /// <summary>The record to keep when the run is removed to open its period again.</summary>
     public PayrollReopening Reopen(string reason, DateTime reopenedAt)
     {
-        if (!IsLocked)
-            throw new DomainException($"Pay period {Period} is not finalized.");
         var trimmed = reason.Trim();
         if (trimmed.Length == 0)
             throw new DomainException("Enter the reason for reopening the pay period.");
         if (trimmed.Length > PayrollReopening.MaxReasonLength)
             throw new DomainException($"The reason can be at most {PayrollReopening.MaxReasonLength} characters.");
         return new PayrollReopening(
-            Guid.NewGuid(), Period.Start, Period.End, LockedAt, reopenedAt, trimmed, _statements.Sum(s => s.GrossPay));
-    }
-
-    /// <summary>Throws if <paramref name="date"/> is inside this period and the period is locked.</summary>
-    public void EnsureCanChange(DateOnly date)
-    {
-        if (IsLocked && Period.Contains(date))
-            throw new DomainException($"Pay period {Period} is locked, so {date:yyyy-MM-dd} cannot be changed.");
-    }
-
-    /// <summary>Throws if any part of [start, end) is inside this period and the period is locked.</summary>
-    public void EnsureCanChange(DateTime start, DateTime end)
-    {
-        if (IsLocked && start < Period.EndsAt && Period.StartsAt < end)
-            throw new DomainException($"Pay period {Period} is locked, so time inside it cannot be changed.");
+            Guid.NewGuid(), Period.Start, Period.End, LockedAt, reopenedAt, trimmed, Statements.Sum(s => s.GrossPay));
     }
 }

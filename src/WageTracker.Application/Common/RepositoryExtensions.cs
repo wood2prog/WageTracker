@@ -25,13 +25,13 @@ internal static class RepositoryExtensions
     /// <summary>Throws if <paramref name="date"/> is in a locked pay period.</summary>
     public static async Task EnsureCanChangeAsync(this IPayrollRunRepository runs, DateOnly date)
     {
-        foreach (var run in await runs.ListLockedOverlappingAsync(date, date))
-            run.EnsureCanChange(date);
+        if ((await runs.ListLockedPeriodsAsync(date, date)).FirstOrDefault() is { } period)
+            throw new DomainException($"Pay period {period} is approved, so {date:MMM d, yyyy} can't be changed. Reopen the pay period first.");
     }
 
     /// <summary>The last day of the latest locked pay period, or null if nothing is locked. No day through it can be paid again.</summary>
     public static async Task<DateOnly?> LockedThroughAsync(this IPayrollRunRepository runs) =>
-        (await runs.GetLatestLockedAsync())?.Period.End;
+        (await runs.GetLatestLockedPeriodAsync())?.End;
 
     /// <summary>
     /// Throws if hours worked in [start, end) could not be paid: if any part is in a locked pay period, or before the first one.
@@ -41,13 +41,14 @@ internal static class RepositoryExtensions
         await runs.EnsureCanChangeAsync(start, end);
         if (await runs.LockedThroughAsync() is { } lockedThrough && DateOnly.FromDateTime(start) <= lockedThrough)
             throw new DomainException(
-                $"{start:MMM d, yyyy} is before the first finalized pay period, so hours there can never be paid.");
+                $"{start:MMM d, yyyy} is before the first approved pay period, so hours there can never be paid.");
     }
 
     /// <summary>Throws if any part of [start, end) is in a locked pay period.</summary>
     public static async Task EnsureCanChangeAsync(this IPayrollRunRepository runs, DateTime start, DateTime end)
     {
-        foreach (var run in await runs.ListLockedOverlappingAsync(DateOnly.FromDateTime(start), DateOnly.FromDateTime(end)))
-            run.EnsureCanChange(start, end);
+        var periods = await runs.ListLockedPeriodsAsync(DateOnly.FromDateTime(start), DateOnly.FromDateTime(end));
+        if (periods.FirstOrDefault(p => p.Overlaps(start, end)) is { } period)
+            throw new DomainException($"Pay period {period} is approved, so time inside it can't be changed. Reopen the pay period first.");
     }
 }

@@ -29,6 +29,22 @@ public sealed class HolidayService(IPayrollSettingsRepository settings)
     public Task<IReadOnlyList<CompanyHolidayDto>> AddAsync(string name, HolidayRuleDto rule) =>
         ChangeAsync(c => c.Add(name, rule.ToRule()));
 
+    /// <summary>Adds several holidays at once, or none if any of them can't be.</summary>
+    public Task<IReadOnlyList<CompanyHolidayDto>> AddAsync(IReadOnlyList<HolidayInput> holidays) => ChangeAsync(c =>
+    {
+        foreach (var holiday in holidays)
+            c.Add(holiday.Name, holiday.Rule.ToRule());
+    });
+
+    /// <summary>The common holidays that aren't in the calendar, by name or by rule.</summary>
+    public async Task<IReadOnlyList<CommonHolidayDto>> ListMissingCommonAsync(DateOnly today)
+    {
+        var existing = await ListAsync();
+        return ListCommon(today)
+            .Where(c => !existing.Any(e => e.Rule == c.Rule || string.Equals(e.Name, c.Name, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
     public Task<IReadOnlyList<CompanyHolidayDto>> RenameAsync(Guid id, string name) =>
         ChangeAsync(c => c.Rename(id, name));
 

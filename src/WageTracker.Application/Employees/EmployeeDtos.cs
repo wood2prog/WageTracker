@@ -39,6 +39,7 @@ public sealed record EmployeeInput(
 /// <param name="Default">The current pay period, so a change doesn't alter pay for hours already worked in earlier ones.</param>
 public sealed record PayStartsDto(IReadOnlyList<DateOnly> Starts, DateOnly Default);
 
+/// <param name="GetsTimeOff">Whether the employee gets paid holidays and days off.</param>
 /// <param name="PayStartsOn">The first day the pay shown applies, or null if it always has. It can be in the future.</param>
 /// <param name="TimeOffHoursOverrides">The employee's own hours per day, keyed by time-off type ID.</param>
 public sealed record EmployeeDto(
@@ -56,6 +57,7 @@ public sealed record EmployeeDto(
     decimal OvertimePercentage,
     int VacationDaysPermitted,
     TimeRecording TimeRecording,
+    bool GetsTimeOff,
     DateOnly? PayStartsOn,
     IReadOnlyDictionary<Guid, decimal> TimeOffHoursOverrides)
 {
@@ -74,6 +76,7 @@ public sealed record EmployeeDto(
         e.OvertimePercentage,
         e.VacationDaysPermitted,
         e.TimeRecording,
+        e.GetsCompensatedTimeOff,
         e.PastPayTerms.Count == 0 ? null : e.PastPayTerms[^1].Through.AddDays(1),
         new Dictionary<Guid, decimal>(e.TimeOffHours.Entries));
 }

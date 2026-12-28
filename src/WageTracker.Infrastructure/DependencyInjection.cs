@@ -24,10 +24,12 @@ public static class DependencyInjection
         services.AddSingleton<IWeeklyHoursRepository, SqliteWeeklyHoursRepository>();
         services.AddSingleton<ITimeOffRepository, SqliteTimeOffRepository>();
         services.AddSingleton<IPayrollSettingsRepository, SqlitePayrollSettingsRepository>();
+        services.AddSingleton<ICompanyProfileRepository, SqliteCompanyProfileRepository>();
+        services.AddSingleton<IAppPreferencesRepository, SqliteAppPreferencesRepository>();
         services.AddSingleton<IPayrollRunRepository, SqlitePayrollRunRepository>();
         services.AddSingleton<ICheckAnswerRepository, SqliteCheckAnswerRepository>();
         services.AddSingleton<IPayrollReportWriter, PdfPayrollReportWriter>();
-        services.AddSingleton<IHoursReportWriter, PdfHoursReportWriter>();
+        services.AddSingleton<ITableReportWriter, PdfTableReportWriter>();
         services.AddSingleton<IImageValidator, ImageValidator>();
         services.AddSingleton<IDatabaseBackup, SqliteDatabaseBackup>();
         services.AddSingleton<IErrorLog, FileErrorLog>();

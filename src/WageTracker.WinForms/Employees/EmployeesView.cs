@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using WageTracker.Application.Abstractions;
 using WageTracker.Application.Employees;
 using WageTracker.Application.Settings;
 using WageTracker.Domain.Employees;
@@ -10,13 +11,16 @@ internal sealed class EmployeesView : UserControl, IView
 {
     private readonly EmployeeService _employees;
     private readonly SettingsService _settings;
+    private readonly IClock _clock;
     private readonly DataGridView _grid;
     private readonly CheckBox _showFormer;
+    private readonly Label _empty = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 12, 0, 12) };
 
-    public EmployeesView(EmployeeService employees, SettingsService settings)
+    public EmployeesView(EmployeeService employees, SettingsService settings, IClock clock)
     {
         _employees = employees;
         _settings = settings;
+        _clock = clock;
 
         _grid = Build.Grid()
             .Column("Name", nameof(EmployeeRow.Name), 160)
@@ -26,19 +30,24 @@ internal sealed class EmployeesView : UserControl, IView
             .Column("Hours entered", nameof(EmployeeRow.HoursEntered), 90)
             .Column("Hired", nameof(EmployeeRow.Hired), 100)
             .Column("Last day", nameof(EmployeeRow.Ended), 100)
-            .Column($"Vacation {DateTime.Today.Year}", nameof(EmployeeRow.Vacation), 120);
+            .Column($"Vacation {clock.Today.Year}", nameof(EmployeeRow.Vacation), 120);
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OnEdit(this, EventArgs.Empty); };
 
         _showFormer = new CheckBox { Text = "Show former employees", AutoSize = true, Margin = new Padding(12, 7, 3, 3) };
         _showFormer.CheckedChanged += async (_, _) => await Ui.RunAsync(this, ReloadAsync);
 
+        var edit = Build.Button("Edit...", OnEdit);
+        var time = Build.Button("Hours and days off...", OnTime);
+        var timeOffHours = Build.Button("Time-off hours...", OnTimeOffHours);
+        var delete = Build.Button("Delete...", OnDelete);
+        _grid.EnableWhen<EmployeeRow>(_ => true, edit, time, delete);
+        _grid.EnableWhen<EmployeeRow>(r => r.Employee.GetsTimeOff, timeOffHours);
+
         Controls.Add(_grid);
+        Controls.Add(_empty);
         Controls.Add(Build.Bar(
             Build.Button("Add employee...", OnAdd),
-            Build.Button("Edit...", OnEdit),
-            Build.Button("Hours and days off...", OnTime),
-            Build.Button("Time-off hours...", OnTimeOffHours),
-            Build.Button("Delete...", OnDelete),
+            edit, time, timeOffHours, delete,
             _showFormer));
     }
 
@@ -75,16 +84,21 @@ internal sealed class EmployeesView : UserControl, IView
 
     private async Task ReloadAsync(Guid? select)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = _clock.Today;
         var rows = new List<EmployeeRow>();
         foreach (var employee in await _employees.ListAsync())
         {
             if (employee.EndDate < today && !_showFormer.Checked && employee.Id != select)
                 continue;
             var vacation = await _employees.GetVacationBalanceAsync(employee.Id, today.Year);
-            rows.Add(EmployeeRow.From(employee, vacation));
+            rows.Add(EmployeeRow.From(employee, vacation, today));
         }
         _grid.Bind(rows, r => r.Employee.Id == select);
+        _grid.Visible = rows.Count > 0;
+        _empty.Visible = rows.Count == 0;
+        _empty.Text = _showFormer.Checked
+            ? "Nobody is here yet. Choose Add employee to add each person you pay."
+            : "Nobody works here now. Choose Add employee to add each person you pay, or show former employees.";
     }
 
     private async void OnAdd(object? sender, EventArgs e)
@@ -113,7 +127,7 @@ internal sealed class EmployeesView : UserControl, IView
     {
         if (_grid.Selected<EmployeeRow>() is not { } row)
             return;
-        await Ui.RunAsync(this, () => OpenTime(row.Employee.Id, DateOnly.FromDateTime(DateTime.Today)));
+        await Ui.RunAsync(this, () => OpenTime(row.Employee.Id, _clock.Today));
         await Ui.RunAsync(this, ReloadAsync);
     }
 
@@ -135,18 +149,18 @@ internal sealed class EmployeesView : UserControl, IView
         EmployeeDto Employee, string Name, string Status, string Pay, string Overtime, string HoursEntered, string Hired, string Ended,
         string Vacation)
     {
-        public static EmployeeRow From(EmployeeDto e, VacationBalanceDto vacation) => new(
+        public static EmployeeRow From(EmployeeDto e, VacationBalanceDto vacation, DateOnly today) => new(
             e,
             $"{e.LastName}, {e.FirstName}",
             e.EmploymentType == EmploymentType.FullTime ? "Full-time" : "Part-time",
             (e.CompensationType == CompensationType.Hourly
                 ? $"{Formats.Money(e.CompensationAmount)} / hour"
                 : $"{Formats.Money(e.CompensationAmount)} / year")
-                + (e.PayStartsOn is { } from && from > DateOnly.FromDateTime(DateTime.Today) ? $" from {from:MMM d}" : ""),
-            e.OvertimeEligible ? $"+{e.OvertimePercentage:0.##}%" : "Not eligible",
-            e.TimeRecording == TimeRecording.Weekly ? "Weekly" : "Daily",
+                + (e.PayStartsOn is { } from && from > today ? $" from {from:MMM d}" : ""),
+            e.OvertimeEligible ? Formats.OvertimeRate(e.OvertimePercentage) : "No overtime",
+            e.TimeRecording == TimeRecording.Weekly ? "Weekly totals" : "Shifts",
             Formats.ShortDate(e.HireDate),
             e.EndDate is { } end ? Formats.ShortDate(end) : "",
-            e.EmploymentType == EmploymentType.FullTime ? $"{vacation.Used} of {vacation.Permitted} used" : "—");
+            e.GetsTimeOff ? $"{vacation.Used} of {vacation.Permitted} used" : "—");
     }
 }

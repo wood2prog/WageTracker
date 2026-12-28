@@ -34,7 +34,7 @@ public class SettingsServiceTests
     {
         var app = new TestApp();
 
-        var settings = await app.SettingsService.ChangeScheduleAsync(new ScheduleInput(PayFrequency.BiWeekly, TestApp.Sunday));
+        var settings = await app.ChangeScheduleAsync(new ScheduleInput(PayFrequency.BiWeekly, TestApp.Sunday));
 
         Assert.Equal(PayFrequency.BiWeekly, settings.Frequency);
         Assert.Equal(TestApp.Sunday, settings.BiWeeklyAnchor);
@@ -45,7 +45,7 @@ public class SettingsServiceTests
     {
         var app = new TestApp();
 
-        await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.ChangeScheduleAsync(new ScheduleInput(PayFrequency.BiWeekly)));
+        await Assert.ThrowsAsync<DomainException>(() => app.ChangeScheduleAsync(new ScheduleInput(PayFrequency.BiWeekly)));
     }
 
     [Fact]
@@ -53,8 +53,7 @@ public class SettingsServiceTests
     {
         var app = new TestApp();
 
-        await app.SettingsService.SetOvertimeThresholdHoursAsync(37.5m);
-        await app.SettingsService.SetTimeOffCountsTowardOvertimeAsync(false);
+        await app.SettingsService.SaveGeneralAsync(General(new ScheduleInput(PayFrequency.Weekly)) with { TimeOffCountsTowardOvertime = false });
         var settings = await app.SettingsService.AddTimeOffTypeAsync("Bereavement", 8m);
 
         Assert.Equal(37.5m, app.CurrentSettings.OvertimeThresholdHours);
@@ -63,35 +62,31 @@ public class SettingsServiceTests
     }
 
     [Fact]
-    public async Task Backups_keep_the_number_set_in_settings()
+    public async Task Backups_keep_the_number_of_days_set()
     {
         var app = new TestApp();
-        await app.SettingsService.SetBackupsToKeepAsync(5);
+        await app.BackupService.BackupAsync();
+        await app.PreferencesService.SaveAsync(new AppPreferences(5));
 
         var path = await app.BackupService.BackupAsync();
 
         Assert.Equal("backup-2026-09-29.db", path);
-        Assert.Equal((app.Clock.Now, 5), app.Backup.Calls.Single());
+        Assert.Equal([AppPreferences.DefaultBackupDays, 5], app.Backup.Calls.Select(c => c.DaysToKeep));
     }
 
-    [Fact]
-    public async Task Backups_use_the_default_count_before_setup()
-    {
-        var app = new TestApp();
-        app.Settings.Current = null;
-
-        await app.BackupService.BackupAsync();
-
-        Assert.Equal(PayrollSettings.DefaultBackupsToKeep, app.Backup.Calls.Single().DaysToKeep);
-    }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(366)]
+    public async Task Days_of_backups_must_be_1_to_365(int days) =>
+        await Assert.ThrowsAsync<DomainException>(() => new TestApp().PreferencesService.SaveAsync(new AppPreferences(days)));
 
     [Fact]
     public async Task The_report_gets_the_company_name_and_logo()
     {
         var app = new TestApp();
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
-        await app.SettingsService.SetCompanyNameAsync("Acme Tools");
-        var settings = await app.SettingsService.SetCompanyLogoAsync(png);
+        var settings = await app.SettingsService.SaveGeneralAsync(
+            General(new ScheduleInput(PayFrequency.Weekly)) with { CompanyName = "Acme Tools", CompanyLogo = png });
 
         await app.PayrollService.FinalizeAsync(TestApp.Sunday);
 
@@ -160,7 +155,7 @@ public class SettingsServiceTests
         var app = new TestApp();
 
         await Assert.ThrowsAsync<DomainException>(() =>
-            app.SettingsService.SaveGeneralAsync(General(new ScheduleInput(PayFrequency.Monthly)) with { BackupsToKeep = 0 }));
+            app.SettingsService.SaveGeneralAsync(General(new ScheduleInput(PayFrequency.Monthly)) with { CompanyName = new string('x', 101) }));
 
         Assert.Equal(0, app.Settings.SaveCount);
     }
@@ -173,8 +168,8 @@ public class SettingsServiceTests
 
         var settings = await app.SettingsService.SaveGeneralAsync(General(new ScheduleInput(PayFrequency.Weekly)));
 
-        Assert.Equal(TestApp.Sunday, settings.ScheduleEffectiveFrom);
-        Assert.Equal(37.5m, settings.OvertimeThresholdHours);
+        Assert.Equal(TestApp.Sunday, settings.Payroll.ScheduleEffectiveFrom);
+        Assert.Equal(37.5m, settings.Payroll.OvertimeThresholdHours);
     }
 
     [Fact]
@@ -185,8 +180,8 @@ public class SettingsServiceTests
 
         var settings = await app.SettingsService.SaveGeneralAsync(General(new ScheduleInput(PayFrequency.BiWeekly, TestApp.Sunday.AddDays(7))));
 
-        Assert.Equal(PayFrequency.BiWeekly, settings.Frequency);
-        Assert.Equal(TestApp.Sunday.AddDays(7), settings.ScheduleEffectiveFrom);
+        Assert.Equal(PayFrequency.BiWeekly, settings.Payroll.Frequency);
+        Assert.Equal(TestApp.Sunday.AddDays(7), settings.Payroll.ScheduleEffectiveFrom);
     }
 
     [Fact]
@@ -202,5 +197,5 @@ public class SettingsServiceTests
 
     private static GeneralSettingsInput General(ScheduleInput schedule) =>
         new(schedule, PayoutDayOfMonth: 10, OvertimeThresholdHours: 37.5m, TimeOffCountsTowardOvertime: true,
-            CompanyName: null, CompanyLogo: null, BackupsToKeep: 10);
+            CompanyName: null, CompanyLogo: null);
 }

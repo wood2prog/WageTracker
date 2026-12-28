@@ -23,15 +23,15 @@ public sealed class SqliteTimeEntryRepository(SqliteConnectionFactory db) : ITim
     public async Task AddAsync(TimeEntry entry)
     {
         await using var connection = await db.OpenAsync();
-        connection.Execute(null, """INSERT INTO time_entries (id, employee_id, start, "end") VALUES ($id, $e, $start, $end)""",
-            ("$id", entry.Id), ("$e", entry.EmployeeId), ("$start", entry.Start), ("$end", entry.End));
+        connection.Execute(null, """INSERT INTO time_entries (id, employee_id, start, "end", break_minutes) VALUES ($id, $e, $start, $end, $break)""",
+            ("$id", entry.Id), ("$e", entry.EmployeeId), ("$start", entry.Start), ("$end", entry.End), ("$break", entry.BreakMinutes));
     }
 
     public async Task UpdateAsync(TimeEntry entry)
     {
         await using var connection = await db.OpenAsync();
-        connection.Execute(null, """UPDATE time_entries SET start = $start, "end" = $end WHERE id = $id""",
-            ("$id", entry.Id), ("$start", entry.Start), ("$end", entry.End));
+        connection.Execute(null, """UPDATE time_entries SET start = $start, "end" = $end, break_minutes = $break WHERE id = $id""",
+            ("$id", entry.Id), ("$start", entry.Start), ("$end", entry.End), ("$break", entry.BreakMinutes));
     }
 
     public async Task RemoveAsync(Guid id)
@@ -41,5 +41,5 @@ public sealed class SqliteTimeEntryRepository(SqliteConnectionFactory db) : ITim
     }
 
     private static TimeEntry Map(SqliteDataReader r) =>
-        new(r.Guid("id"), r.Guid("employee_id"), r.DateTime("start"), r.DateTime("end"));
+        new(r.Guid("id"), r.Guid("employee_id"), r.DateTime("start"), r.DateTime("end"), r.Int("break_minutes"));
 }

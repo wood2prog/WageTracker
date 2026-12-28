@@ -42,8 +42,8 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
         {
             row.RelativeItem().Text(s.EmployeeName).FontSize(13).Bold();
             row.AutoItem().AlignBottom().Text(s.CompensationType == CompensationType.Hourly
-                ? $"Hourly, {Money(s.HourlyRate)}/h"
-                : $"Salary ({Money(s.HourlyRate)}/h equivalent)");
+                ? $"Hourly, {Money(s.HourlyRate)} an hour"
+                : $"Salary, equal to {Money(s.HourlyRate)} an hour");
         });
 
         section.Item().Table(table =>
@@ -53,16 +53,16 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
                 c.RelativeColumn(3);
                 c.RelativeColumn(1);
             });
-            PayLine(table, "Base pay", s.BasePay);
-            PayLine(table, $"Overtime pay (at {s.OvertimeMultiplier.ToString("0.##", Culture)}×)", s.OvertimePay);
+            PayLine(table, "Regular pay", s.BasePay);
+            PayLine(table, $"Overtime pay (at {s.OvertimeMultiplier.ToString("0.##", Culture)} times the rate)", s.OvertimePay);
             if (s.VacationDaysPaidOut > 0)
                 PayLine(table, $"Unused vacation paid out ({s.VacationDaysPaidOut} {(s.VacationDaysPaidOut == 1 ? "day" : "days")})", s.VacationPayout);
-            table.Cell().BorderTop(0.5f).PaddingTop(2).Text("Gross pay").Bold();
+            table.Cell().BorderTop(0.5f).PaddingTop(2).Text("Pay before taxes (gross)").Bold();
             table.Cell().BorderTop(0.5f).PaddingTop(2).AlignRight().Text(Money(s.GrossPay)).Bold();
         });
 
         if (s.DeferredOvertimePay > 0)
-            section.Item().Text($"Overtime earned this period, paid next period: {Money(s.DeferredOvertimePay)}").Italic();
+            section.Item().Text($"Overtime earned in this pay period and paid in the next: {Money(s.DeferredOvertimePay)}").Italic();
 
         section.Item().Table(table =>
         {
@@ -107,12 +107,12 @@ public sealed class PdfPayrollReportWriter(StorageOptions options) : IPayrollRep
                 c.RelativeColumn(3);
                 c.RelativeColumn(1);
             });
-            Line(table, "Employees paid", run.Statements.Count.ToString(Culture));
+            Line(table, "People paid", run.Statements.Count.ToString(Culture));
             Line(table, "Hours worked", Hours(run.Statements.Sum(s => s.WorkedHours)));
             Line(table, "Time-off hours", Hours(run.Statements.Sum(s => s.TimeOffHours)));
             Line(table, "Overtime hours", Hours(run.Statements.Sum(s => s.OvertimeHours)));
-            Line(table, "Overtime deferred to next period", Money(run.Statements.Sum(s => s.DeferredOvertimePay)));
-            table.Cell().BorderTop(0.5f).PaddingTop(2).Text("Total gross pay").Bold();
+            Line(table, "Overtime paid next time", Money(run.Statements.Sum(s => s.DeferredOvertimePay)));
+            table.Cell().BorderTop(0.5f).PaddingTop(2).Text("Total before taxes (gross)").Bold();
             table.Cell().BorderTop(0.5f).PaddingTop(2).AlignRight().Text(Money(run.TotalGrossPay)).Bold();
         });
     });

@@ -83,7 +83,7 @@ public class WeeklyHoursTests
     {
         var monday8 = Sunday.AddDays(1).ToDateTime(new TimeOnly(8, 0));
 
-        Assert.Throws<DomainException>(() => TimeEntry.Record(WeeklyWorker(), monday8, monday8.AddHours(8), [], [], Now));
+        Assert.Throws<DomainException>(() => TimeEntry.Record(WeeklyWorker(), monday8, monday8.AddHours(8), 0, [], [], Now));
     }
 
     [Fact]
@@ -95,8 +95,8 @@ public class WeeklyHoursTests
         var saturday10pm = Sunday.AddDays(6).ToDateTime(new TimeOnly(22, 0));
         var nextMonday = Sunday.AddDays(8).ToDateTime(new TimeOnly(8, 0));
 
-        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, saturday10pm, saturday10pm.AddHours(4), [], [total], Now));
-        TimeEntry.Record(employee, nextMonday, nextMonday.AddHours(8), [], [total], Now);
+        Assert.Throws<DomainException>(() => TimeEntry.Record(employee, saturday10pm, saturday10pm.AddHours(4), 0, [], [total], Now));
+        TimeEntry.Record(employee, nextMonday, nextMonday.AddHours(8), 0, [], [total], Now);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class WeeklyHoursTests
         var settings = Settings();
 
         var statement = PayStatement.Calculate(
-            employee, settings.PeriodContaining(Sunday), settings, [], [], previous: null, weeklyTotals: [total]);
+            employee, settings.PeriodContaining(Sunday), settings, new PayInputs([], [total], [], null));
 
         Assert.Equal(45m, statement.WorkedHours);
         Assert.Equal(5m, statement.OvertimeHours);

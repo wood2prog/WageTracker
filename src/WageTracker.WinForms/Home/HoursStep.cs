@@ -2,6 +2,7 @@ using WageTracker.Application.Payroll;
 using WageTracker.Application.TimeTracking;
 using WageTracker.Domain.Employees;
 using WageTracker.WinForms.Common;
+using WageTracker.WinForms.TimeTracking;
 
 namespace WageTracker.WinForms.Home;
 
@@ -18,6 +19,7 @@ internal sealed class HoursStep : StepPage
     private readonly Button _next;
     private readonly Button _addPerson;
     private readonly Button _otherStart;
+    private readonly Button _copyWeek;
 
     /// <summary>The last cell being saved: false if it couldn't be.</summary>
     private Task<bool> _saving = Task.FromResult(true);
@@ -39,12 +41,16 @@ internal sealed class HoursStep : StepPage
         _next = Build.Primary("Next: check the numbers", (_, _) => Next?.Invoke());
         _addPerson = Build.Button("Add a person...", (_, _) => AddPerson?.Invoke());
         _otherStart = Build.Button("", (_, _) => OtherStart?.Invoke());
-        Compose([_empty, _grid], _next, _addPerson, _otherStart);
+        _copyWeek = Build.Button("Copy last week...", OnCopyWeek);
+        Compose([_empty, _grid], _next, _addPerson, _copyWeek, _otherStart);
     }
 
     public event Action? Next;
 
     public event Action? AddPerson;
+
+    /// <summary>Hours were copied into the grid's weeks.</summary>
+    public event Action? Copied;
 
     /// <summary>The user wants payroll to start with the other period offered.</summary>
     public event Action? OtherStart;
@@ -63,6 +69,7 @@ internal sealed class HoursStep : StepPage
         _empty.Visible = team.Count == 0;
         _grid.Visible = team.Count > 0;
         _next.Enabled = team.Count > 0;
+        _copyWeek.Visible = team.Any(m => m.Weeks.Any(w => CanCopyInto(m, w)));
         _empty.Text = "Nobody you've added worked here during this pay period yet.\n\n" +
             "Add each person you pay, with the day they started. If someone is missing, check their hire date under People.";
         _otherStart.Visible = path.OtherStart is not null;
@@ -97,6 +104,32 @@ internal sealed class HoursStep : StepPage
                 return;
             }
         }
+    }
+
+    private static bool CanCopyInto(TeamMemberHoursDto member, TeamWeekDto week) => week is { CanAddTime: true, Hours: 0 } && member.NeedsHours;
+
+    /// <summary>Fills in the selected week, or the first one that needs hours, from the week before it.</summary>
+    private async void OnCopyWeek(object? sender, EventArgs e)
+    {
+        if (!await CommitAsync())
+            return;
+        var cells = _grid.Rows.Cast<DataGridViewRow>().SelectMany(r => r.Cells.Cast<DataGridViewCell>()).Select(c => c.Tag).OfType<WeekCell>()
+            .Where(c => CanCopyInto(c.Member, c.Week) && c.Saved == 0).ToList();
+        var selected = (_grid.CurrentCell?.Tag as WeekCell)?.Week.Start;
+        if ((cells.FirstOrDefault(c => c.Week.Start == selected) ?? cells.MinBy(c => c.Week.Start)) is not { Week: var week })
+        {
+            Ui.ShowInfo(this, "Everyone already has hours.");
+            return;
+        }
+        if (!Ui.Confirm(this, $"Copy hours from the week of {Formats.Period(week.Start.AddDays(-7), week.End.AddDays(-7))} into the week of " +
+            $"{Formats.Period(week.Start, week.End)}?\n\nOnly people with no hours in that week are filled in. You can change them afterward."))
+            return;
+
+        IReadOnlyList<CopiedWeekDto> copied = [];
+        if (!await Ui.RunAsync(this, async () => copied = await _timeEntries.CopyPreviousWeekForEveryoneAsync(week.Start)))
+            return;
+        Copied?.Invoke();
+        Ui.ShowInfo(this, CopyText.Describe(copied));
     }
 
     private void Fill(IReadOnlyList<TeamMemberHoursDto> team)

@@ -55,11 +55,11 @@ internal static class PdfLayout
                         text.Item().Text(company).FontSize(14).SemiBold();
                     text.Item().Text(title).FontSize(20).Bold();
                     text.Item().Text($"Pay period: {Date(run.Start)} – {Date(run.End)} ({run.WeekCount} {(run.WeekCount == 1 ? "week" : "weeks")})");
-                    text.Item().Text($"Payout date: {Date(run.PayoutDate)}");
+                    text.Item().Text($"Payday: {Date(run.PayoutDate)}");
                     if (run.LockedAt is { } lockedAt)
-                        text.Item().Text($"Finalized: {lockedAt.ToString("g", Culture)}");
+                        text.Item().Text($"Approved: {lockedAt.ToString("g", Culture)}");
                     else
-                        text.Item().Text("Preview: this period is not finalized, so the figures may still change.")
+                        text.Item().Text("Preview: this pay period isn't approved yet, so the figures may still change.")
                             .Italic().FontColor(Colors.Orange.Darken3);
                 });
             });

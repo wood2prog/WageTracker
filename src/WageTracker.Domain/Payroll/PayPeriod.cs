@@ -41,10 +41,13 @@ public sealed record PayPeriod
 
     public bool Contains(DateOnly date) => date >= Start && date <= End;
 
+    /// <summary>Whether any part of [start, end) is inside the period.</summary>
+    public bool Overlaps(DateTime start, DateTime end) => start < EndsAt && StartsAt < end;
+
     /// <summary>
     /// The year this period is the last pay period of (the period that contains December 31), or null.
     /// </summary>
     public int? ClosesYear => Contains(new DateOnly(Start.Year, 12, 31)) ? Start.Year : null;
 
-    public override string ToString() => $"{Start:yyyy-MM-dd} – {End:yyyy-MM-dd}";
+    public override string ToString() => $"{Start:MMM d} – {End:MMM d, yyyy}";
 }

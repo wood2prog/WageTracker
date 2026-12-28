@@ -243,5 +243,27 @@ internal static class Schema
         ALTER TABLE employees DROP COLUMN birth_date;
         ALTER TABLE employees RENAME COLUMN optional_birth_date TO birth_date;
         """,
+
+        // The company's details and the app's own preferences have nothing to do with payroll, so they get their own tables.
+        """
+        CREATE TABLE company_profile (
+            id   INTEGER PRIMARY KEY CHECK (id = 1),
+            name TEXT NULL,
+            logo BLOB NULL
+        );
+        INSERT INTO company_profile (id, name, logo) SELECT 1, company_name, company_logo FROM settings;
+
+        CREATE TABLE app_preferences (
+            id          INTEGER PRIMARY KEY CHECK (id = 1),
+            backup_days INTEGER NOT NULL
+        );
+        INSERT INTO app_preferences (id, backup_days) SELECT 1, backups_to_keep FROM settings;
+
+        ALTER TABLE settings DROP COLUMN company_name;
+        ALTER TABLE settings DROP COLUMN company_logo;
+        ALTER TABLE settings DROP COLUMN backups_to_keep;
+        """,
+
+        "ALTER TABLE time_entries ADD COLUMN break_minutes INTEGER NOT NULL DEFAULT 0;",
     ];
 }

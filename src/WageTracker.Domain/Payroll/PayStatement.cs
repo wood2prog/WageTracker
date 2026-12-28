@@ -2,7 +2,6 @@ using WageTracker.Domain.Calendar;
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.TimeOff;
-using WageTracker.Domain.TimeTracking;
 
 namespace WageTracker.Domain.Payroll;
 
@@ -96,28 +95,10 @@ public sealed class PayStatement(
     /// week boundary is split between the two weeks. A week's worked hours are its time entries plus its weekly total.
     /// The whole period is paid on the pay terms that apply on its first day.
     /// </summary>
-    /// <param name="timeOff">
-    /// The employee's time off from January 1 of the period's first year through the end of the period,
-    /// so the year-end vacation payout can count the days used.
-    /// </param>
-    /// <param name="previous">
-    /// The employee's statement for the period just before this one, if there is one. Salaried overtime
-    /// it deferred is paid in this statement.
-    /// </param>
-    /// <param name="weeklyTotals">The employee's weekly totals, for weeks whose hours were entered as one total.</param>
-    public static PayStatement Calculate(
-        Employee employee,
-        PayPeriod period,
-        PayrollSettings settings,
-        IEnumerable<TimeEntry> timeEntries,
-        IEnumerable<CompensatedTimeOff> timeOff,
-        PayStatement? previous,
-        IEnumerable<WeeklyHours>? weeklyTotals = null)
+    public static PayStatement Calculate(Employee employee, PayPeriod period, PayrollSettings settings, PayInputs inputs)
     {
         employee = employee.AsOf(period.Start);
-        var entries = timeEntries.ToList();
-        var daysOff = timeOff.ToList();
-        var totals = weeklyTotals?.ToList() ?? [];
+        var (entries, totals, daysOff, previous) = inputs;
         if (entries.Any(e => e.EmployeeId != employee.Id) || daysOff.Any(t => t.EmployeeId != employee.Id)
             || totals.Any(w => w.EmployeeId != employee.Id))
             throw new DomainException("All time entries, weekly totals, and time off must belong to the employee being paid.");
@@ -125,7 +106,7 @@ public sealed class PayStatement(
             throw new DomainException("The previous statement must be this employee's statement for the period just before.");
 
         var weeks = period.Weeks
-            .Select(week => SummarizeWeek(week, employee, entries, totals, daysOff, settings))
+            .Select(week => SummarizeWeek(week, employee, inputs, settings))
             .ToList();
 
         var compensation = employee.Compensation;
@@ -174,14 +155,12 @@ public sealed class PayStatement(
     private static WeekSummary SummarizeWeek(
         WorkWeek week,
         Employee employee,
-        List<TimeEntry> entries,
-        List<WeeklyHours> weeklyTotals,
-        List<CompensatedTimeOff> daysOff,
+        PayInputs inputs,
         PayrollSettings settings)
     {
-        var worked = entries.Sum(e => e.HoursWithin(week.StartsAt, week.EndsAt))
-            + weeklyTotals.Where(w => w.Week == week).Sum(w => w.Hours);
-        var bookedHours = daysOff
+        var worked = inputs.Entries.Sum(e => e.HoursWithin(week.StartsAt, week.EndsAt))
+            + inputs.WeeklyTotals.Where(w => w.Week == week).Sum(w => w.Hours);
+        var bookedHours = inputs.TimeOff
             .Where(t => week.Contains(t.Date))
             .Sum(t => employee.ResolveTimeOffHours(settings.GetTimeOffType(t.TimeOffTypeId)));
         var holidayHours = employee.GetsCompensatedTimeOff
@@ -206,7 +185,7 @@ public sealed class PayStatement(
     /// end date if they leave during this period.
     /// </summary>
     private static int UnusedVacationDaysToPayOut(
-        Employee employee, PayPeriod period, PayrollSettings settings, List<CompensatedTimeOff> daysOff)
+        Employee employee, PayPeriod period, PayrollSettings settings, IReadOnlyList<CompensatedTimeOff> daysOff)
     {
         if (!employee.GetsCompensatedTimeOff)
             return 0;

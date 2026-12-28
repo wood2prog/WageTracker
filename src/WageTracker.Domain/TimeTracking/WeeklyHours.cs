@@ -54,7 +54,7 @@ public sealed class WeeklyHours
 
         if (entriesInWeek.Any(e => e.EmployeeId == employee.Id && e.Start < week.EndsAt && week.StartsAt < e.End))
             throw new DomainException(
-                $"The week of {week} already has time entries. Delete them before entering a weekly total.");
+                $"The week of {week} already has shifts. Delete them before entering a weekly total.");
 
         return total;
     }

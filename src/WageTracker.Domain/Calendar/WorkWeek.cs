@@ -10,7 +10,7 @@ public readonly record struct WorkWeek
     public WorkWeek(DateOnly sunday)
     {
         if (sunday.DayOfWeek != DayOfWeek.Sunday)
-            throw new DomainException($"A work week must start on a Sunday; {sunday:yyyy-MM-dd} is a {sunday.DayOfWeek}.");
+            throw new DomainException($"A work week must start on a Sunday; {sunday:MMM d, yyyy} is a {sunday.DayOfWeek}.");
         Start = sunday;
     }
 
@@ -36,5 +36,5 @@ public readonly record struct WorkWeek
 
     public bool Contains(DateOnly date) => date >= Start && date <= End;
 
-    public override string ToString() => $"{Start:yyyy-MM-dd} – {End:yyyy-MM-dd}";
+    public override string ToString() => $"{Start:MMM d} – {End:MMM d, yyyy}";
 }

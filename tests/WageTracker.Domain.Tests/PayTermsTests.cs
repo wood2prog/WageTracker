@@ -1,5 +1,6 @@
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
+using WageTracker.Domain.Payroll;
 using static WageTracker.Domain.Tests.TestData;
 
 namespace WageTracker.Domain.Tests;
@@ -68,8 +69,8 @@ public class PayTermsTests
         var settings = Settings();
         var entries = WorkWeek(ada, 9m).Concat(WorkWeek(ada, 9m, Sunday.AddDays(7))).ToList();
 
-        decimal Gross(DateOnly day) => Payroll.PayStatement.Calculate(
-            ada, settings.PeriodContaining(day), settings, entries, [], null).GrossPay;
+        decimal Gross(DateOnly day) => PayStatement.Calculate(
+            ada, settings.PeriodContaining(day), settings, new PayInputs(entries, [], [], null)).GrossPay;
 
         Assert.Equal(40m * 20m + 5m * 30m, Gross(Sunday));
         Assert.Equal(40m * 30m + 5m * 60m, Gross(Sunday.AddDays(7)));

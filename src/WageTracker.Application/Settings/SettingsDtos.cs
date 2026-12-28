@@ -26,18 +26,14 @@ public sealed record GeneralSettingsInput(
     decimal OvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
     string? CompanyName,
-    byte[]? CompanyLogo,
-    int BackupsToKeep)
+    byte[]? CompanyLogo)
 {
-    /// <summary>Applies everything except the schedule, which needs the effective date.</summary>
+    /// <summary>Applies the payroll settings except the schedule, which needs the effective date.</summary>
     internal void ApplyTo(PayrollSettings settings)
     {
         settings.SetPayoutDayOfMonth(PayoutDayOfMonth);
         settings.SetOvertimeThresholdHours(OvertimeThresholdHours);
-        settings.TimeOffCountsTowardOvertime = TimeOffCountsTowardOvertime;
-        settings.SetCompanyName(CompanyName);
-        settings.SetCompanyLogo(CompanyLogo);
-        settings.SetBackupsToKeep(BackupsToKeep);
+        settings.SetTimeOffCountsTowardOvertime(TimeOffCountsTowardOvertime);
     }
 }
 
@@ -99,6 +95,9 @@ public sealed record PeriodPreviewDto(DateOnly Start, DateOnly End, DateOnly Pay
 
 public sealed record ObservedHolidayDto(Guid HolidayId, string Name, DateOnly Date);
 
+/// <summary>What the general page of settings shows.</summary>
+public sealed record GeneralSettingsDto(PayrollSettingsDto Payroll, string? CompanyName, byte[]? CompanyLogo);
+
 /// <param name="ScheduleEffectiveFrom">The Sunday the current schedule took effect, or null if it always applied.</param>
 public sealed record PayrollSettingsDto(
     PayFrequency Frequency,
@@ -107,9 +106,6 @@ public sealed record PayrollSettingsDto(
     int PayoutDayOfMonth,
     decimal OvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
-    string? CompanyName,
-    byte[]? CompanyLogo,
-    int BackupsToKeep,
     IReadOnlyList<TimeOffTypeDto> TimeOffTypes,
     IReadOnlyList<CompanyHolidayDto> Holidays)
 {
@@ -120,9 +116,6 @@ public sealed record PayrollSettingsDto(
         s.PayoutDayOfMonth,
         s.OvertimeThresholdHours,
         s.TimeOffCountsTowardOvertime,
-        s.CompanyName,
-        s.CompanyLogo,
-        s.BackupsToKeep,
         s.TimeOffTypes.Select(TimeOffTypeDto.From).ToList(),
         s.Holidays.Holidays.Select(CompanyHolidayDto.From).ToList());
 }

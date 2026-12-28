@@ -11,11 +11,13 @@ public sealed class TimeEntry
 {
     public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
 
-    public TimeEntry(Guid id, Guid employeeId, DateTime start, DateTime end)
+    /// <param name="breakMinutes">Unpaid break time during the entry.</param>
+    public TimeEntry(Guid id, Guid employeeId, DateTime start, DateTime end, int breakMinutes = 0)
     {
+        Validate(start, end, breakMinutes);
         Id = id;
         EmployeeId = employeeId;
-        (Start, End) = ValidateSpan(start, end);
+        (Start, End, BreakMinutes) = (start, end, breakMinutes);
     }
 
     public Guid Id { get; }
@@ -26,8 +28,11 @@ public sealed class TimeEntry
 
     public DateTime End { get; private set; }
 
-    /// <summary>Hours worked, rounded to two decimal places.</summary>
-    public decimal Hours => Rounding.Hours((decimal)(End - Start).TotalHours);
+    /// <summary>Unpaid break time during the entry. It is taken off the hours worked.</summary>
+    public int BreakMinutes { get; private set; }
+
+    /// <summary>Hours worked without the break, rounded to two decimal places.</summary>
+    public decimal Hours => HoursWithin(Start, End);
 
     /// <summary>
     /// Creates a new entry. The employee's hours must be entered daily. The entry must end after it starts,
@@ -37,37 +42,42 @@ public sealed class TimeEntry
     /// <param name="existingEntries">The employee's entries around this time.</param>
     /// <param name="weeklyTotals">The employee's weekly totals for the weeks this entry touches.</param>
     public static TimeEntry Record(
-        Employee employee, DateTime start, DateTime end, IEnumerable<TimeEntry> existingEntries,
+        Employee employee, DateTime start, DateTime end, int breakMinutes, IEnumerable<TimeEntry> existingEntries,
         IEnumerable<WeeklyHours> weeklyTotals, DateTime now)
     {
         if (employee.TimeRecording != TimeRecording.Daily)
             throw new DomainException($"{employee.FullName}'s hours are entered as a weekly total, not by the day.");
-        var entry = new TimeEntry(Guid.NewGuid(), employee.Id, start, end);
+        var entry = new TimeEntry(Guid.NewGuid(), employee.Id, start, end, breakMinutes);
         entry.EnsureFitsAmong(employee, existingEntries, weeklyTotals, now);
         return entry;
     }
 
     /// <summary>Moves the entry, applying the same rules as <see cref="Record"/> except how hours are entered.</summary>
     public void Reschedule(
-        Employee employee, DateTime start, DateTime end, IEnumerable<TimeEntry> existingEntries,
+        Employee employee, DateTime start, DateTime end, int breakMinutes, IEnumerable<TimeEntry> existingEntries,
         IEnumerable<WeeklyHours> weeklyTotals, DateTime now)
     {
         if (employee.Id != EmployeeId)
-            throw new DomainException("A time entry can only be moved for its own employee.");
-        var moved = new TimeEntry(Id, EmployeeId, start, end);
+            throw new DomainException("A shift can only be moved for its own employee.");
+        var moved = new TimeEntry(Id, EmployeeId, start, end, breakMinutes);
         moved.EnsureFitsAmong(employee, existingEntries, weeklyTotals, now);
-        (Start, End) = (start, end);
+        (Start, End, BreakMinutes) = (start, end, breakMinutes);
     }
 
     /// <summary>
     /// Hours of this entry that fall within [from, to), rounded to two decimal places,
-    /// so an entry that crosses a week boundary is split.
+    /// so an entry that crosses a week boundary is split. When the break was taken isn't recorded, so each part gets its
+    /// share of it.
     /// </summary>
     public decimal HoursWithin(DateTime from, DateTime to)
     {
         var overlapStart = Start > from ? Start : from;
         var overlapEnd = End < to ? End : to;
-        return overlapEnd > overlapStart ? Rounding.Hours((decimal)(overlapEnd - overlapStart).TotalHours) : 0m;
+        if (overlapEnd <= overlapStart)
+            return 0m;
+        var overlap = overlapEnd - overlapStart;
+        var breakShare = BreakMinutes / 60m * overlap.Ticks / (End - Start).Ticks;
+        return Rounding.Hours((decimal)overlap.TotalHours - breakShare);
     }
 
     public bool Overlaps(TimeEntry other) => Start < other.End && other.Start < End;
@@ -76,27 +86,30 @@ public sealed class TimeEntry
         Employee employee, IEnumerable<TimeEntry> existingEntries, IEnumerable<WeeklyHours> weeklyTotals, DateTime now)
     {
         if (End > now)
-            throw new DomainException("A time entry cannot end in the future.");
+            throw new DomainException("A shift can't end in the future. Enter it once it's over.");
         employee.EnsureEmployedOn(DateOnly.FromDateTime(Start));
         employee.EnsureEmployedOn(DateOnly.FromDateTime(End.AddTicks(-1)));
 
         var clash = existingEntries.FirstOrDefault(e => e.EmployeeId == EmployeeId && e.Id != Id && Overlaps(e));
         if (clash is not null)
             throw new DomainException(
-                $"This entry overlaps the entry from {clash.Start:yyyy-MM-dd HH:mm} to {clash.End:yyyy-MM-dd HH:mm}.");
+                $"This overlaps the shift from {clash.Start:MMM d, h:mm tt} to {clash.End:MMM d, h:mm tt}.");
 
         var total = weeklyTotals.FirstOrDefault(w => w.EmployeeId == EmployeeId && Start < w.Week.EndsAt && w.Week.StartsAt < End);
         if (total is not null)
             throw new DomainException(
-                $"The week of {total.Week} already has a weekly total of {total.Hours:0.00} hours. Clear it before adding time entries.");
+                $"The week of {total.Week} already has a total of {total.Hours:0.00} hours for the week. Clear it before adding shifts.");
     }
 
-    private static (DateTime, DateTime) ValidateSpan(DateTime start, DateTime end)
+    private static void Validate(DateTime start, DateTime end, int breakMinutes)
     {
         if (end <= start)
-            throw new DomainException("A time entry must end after it starts.");
+            throw new DomainException("A shift must end after it starts.");
         if (end - start > MaxLength)
-            throw new DomainException("A time entry cannot be longer than 24 hours.");
-        return (start, end);
+            throw new DomainException("A shift can't be longer than 24 hours.");
+        if (breakMinutes < 0)
+            throw new DomainException("An unpaid break can't be less than zero minutes.");
+        if (breakMinutes >= (end - start).TotalMinutes)
+            throw new DomainException("The unpaid break must be shorter than the shift.");
     }
 }

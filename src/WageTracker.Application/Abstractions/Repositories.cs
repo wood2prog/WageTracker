@@ -1,3 +1,5 @@
+using WageTracker.Application.Settings;
+using WageTracker.Domain.Company;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Domain.TimeOff;
@@ -69,20 +71,41 @@ public interface IPayrollSettingsRepository
     Task SaveAsync(PayrollSettings settings);
 }
 
+public interface ICompanyProfileRepository
+{
+    /// <summary>Empty until something is saved.</summary>
+    Task<CompanyProfile> GetAsync();
+
+    Task SaveAsync(CompanyProfile profile);
+}
+
+public interface IAppPreferencesRepository
+{
+    /// <summary>The defaults until something is saved.</summary>
+    Task<AppPreferences> GetAsync();
+
+    Task SaveAsync(AppPreferences preferences);
+}
+
+/// <summary>Finalized payroll runs. A period is locked while there is a run for it.</summary>
 public interface IPayrollRunRepository
 {
-    Task<PayrollRun?> GetByPeriodStartAsync(DateOnly start);
+    /// <summary>The run whose period contains <paramref name="date"/>, if any.</summary>
+    Task<PayrollRun?> GetContainingAsync(DateOnly date);
 
     /// <summary>The run whose period ends on <paramref name="end"/> (a Saturday), if any.</summary>
     Task<PayrollRun?> GetEndingOnAsync(DateOnly end);
 
-    /// <summary>Locked runs whose period overlaps <paramref name="from"/> through <paramref name="to"/>, inclusive.</summary>
-    Task<IReadOnlyList<PayrollRun>> ListLockedOverlappingAsync(DateOnly from, DateOnly to);
+    /// <summary>
+    /// The locked periods that overlap <paramref name="from"/> through <paramref name="to"/>, inclusive. Reads only the
+    /// periods, so it is cheap enough to check on every change.
+    /// </summary>
+    Task<IReadOnlyList<PayPeriod>> ListLockedPeriodsAsync(DateOnly from, DateOnly to);
 
-    /// <summary>The locked run with the latest period, or null if nothing is locked yet.</summary>
-    Task<PayrollRun?> GetLatestLockedAsync();
+    /// <summary>The latest locked period, or null if nothing is locked yet.</summary>
+    Task<PayPeriod?> GetLatestLockedPeriodAsync();
 
-    /// <summary>The earliest locked run whose report hasn't been marked as sent, or null if there is none.</summary>
+    /// <summary>The earliest run whose report hasn't been marked as sent, or null if there is none.</summary>
     Task<PayrollRun?> GetOldestUnsentAsync();
 
     /// <summary>Whether any run has a pay statement for the employee.</summary>

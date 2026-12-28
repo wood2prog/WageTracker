@@ -63,6 +63,20 @@ internal static class Build
 
     public static T? Selected<T>(this DataGridView grid) where T : class => grid.CurrentRow?.DataBoundItem as T;
 
+    /// <summary>Turns buttons on only while a row that <paramref name="canUse"/> accepts is selected.</summary>
+    public static void EnableWhen<T>(this DataGridView grid, Func<T, bool> canUse, params Button[] buttons) where T : class
+    {
+        void Update()
+        {
+            var enabled = grid.Selected<T>() is { } row && canUse(row);
+            foreach (var button in buttons)
+                button.Enabled = enabled;
+        }
+        grid.SelectionChanged += (_, _) => Update();
+        grid.DataBindingComplete += (_, _) => Update();
+        Update();
+    }
+
     public static Button Button(string text, EventHandler onClick)
     {
         var button = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(88, 0) };
@@ -120,6 +134,12 @@ internal static class Build
             label.Font = new Font(label.Font, FontStyle.Bold);
         return label;
     }
+
+    /// <summary>Explanatory text along the bottom of a page.</summary>
+    public static Label BottomNote(string text) => new()
+    {
+        Text = text, Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(0, 6, 0, 0), ForeColor = SystemColors.GrayText,
+    };
 
     public static DateTimePicker DatePicker(int width = 160) =>
         new() { Format = DateTimePickerFormat.Custom, CustomFormat = Formats.DatePickerFormat, Width = width };

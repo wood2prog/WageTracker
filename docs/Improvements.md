@@ -29,7 +29,7 @@ code or looking at the screens.
 - [x] **15. A pay change rewrites hours already worked.** Reproduced: raising $20 to $25 today changed last week's unfinalized
   pay from $800 to $1,000. Changing full-time or part-time status and time-off hours works the same way. *Fix:* give pay
   rates a "starting on" date.
-  *Done 2026-12-28:* Full-time or part-time, pay, and overtime premium have a starting day, which is the current pay period unless another is chosen. A pay period is always paid at one rate, so a change starts with a period, not in the middle of one. **Still open:** changes to hours per day off, the overtime threshold, and other settings still apply to every period that isn't finalized.
+  *Done 2026-12-28:* Full-time or part-time, pay, and overtime premium have a starting day, which is the current pay period unless another is chosen. A pay period is always paid at one rate, so a change starts with a period, not in the middle of one. Changes to hours per day off, the overtime threshold, and other settings still apply to every period that isn't approved, and the settings page says so.
 - [x] **16. Backups can push out all the good copies.** Reproduced: opening and closing the app 10 times in a day deleted
   every older backup. The same would happen after a damaged or empty database. *Fix:* skip unchanged backups, keep a daily,
   weekly, and monthly set, and run `PRAGMA integrity_check` before pruning. Also back up before a migration and before
@@ -70,28 +70,32 @@ code or looking at the screens.
   below the scroll. *Fix:* use a short wizard: how often you pay, payday, holidays, first employee. Move overtime, logo, and
   backups to "More options" with their defaults.
   *Done 2026-12-28:* Built as `Setup/SetupForm`. The two-week schedule asks which two weeks you are in now instead of for a starting Sunday. More options opens the settings page.
-- [ ] **26. A new user lands on an empty table.** Nothing says to add an employee, and Edit and Add entry do nothing when
+- [x] **26. A new user lands on an empty table.** Nothing says to add an employee, and Edit and Add entry do nothing when
   there's no one to act on. *Fix:* show what to do on empty screens, and disable buttons that can't work.
   *2026-12-28:* The home screen now asks a new user to add people. **Still open:** buttons under People that do nothing with no one selected.
-- [ ] **27. Entering hours is slow.** Weekly totals are one person at a time, and shifts are one dialog each. *Fix:* one grid
+  *Done 2026-12-28:* Buttons are off while nothing they work on is selected, and an empty People page says what to do.
+- [x] **27. Entering hours is slow.** Weekly totals are one person at a time, and shifts are one dialog each. *Fix:* one grid
   for the whole team, plus "copy last week" and unpaid breaks.
   *2026-12-28:* Weekly totals are typed in one grid for the team. **Still open:** a faster way to enter shifts, "copy last week", and unpaid breaks.
-- [ ] **28. Add entry's suggested times often fail.** It suggests 8:00–4:00 today, which is refused before 4 PM as in the
+  *Done 2026-12-28:* Shifts are typed into a grid of the week and save row by row, with an unpaid break in minutes. Copy last week works for one person or everyone; it fills in only empty weeks and leaves out days off, holidays, and days to come.
+- [x] **28. Add entry's suggested times often fail.** It suggests 8:00–4:00 today, which is refused before 4 PM as in the
   future. After that day is saved, it suggests it again and is refused as an overlap. *Fix:* suggest the next empty day, and
   use one date with start and end times.
+  *Done 2026-12-28:* It suggests the first workday without a shift at the person's usual times, ending now if the shift isn't over.
 - [x] **29. The Payroll tab opens on a period that can't be finalized.** It shows the current one with Finalize enabled, and
   refuses only after the user confirms. *Fix:* open the next period due and say when it will be ready.
   *Done 2026-12-28:* The home screen does this. Past pay periods opens on the latest finalized period, and Finalize is off until a period has ended.
 - [x] **30. There is no send step.** The app only saves a PDF. *Fix:* add "Start an email", "Show in folder", and "Mark as sent",
   and show periods that are finalized but not sent.
   *Done 2026-12-28:* Periods finalized before this count as sent. A mail link can't carry an attachment, so the report's folder opens next to the email.
-- [ ] **31. The wording assumes payroll knowledge.** Finalize → Approve, Gross pay → Pay before taxes, Deferred OT → Overtime
+- [x] **31. The wording assumes payroll knowledge.** Finalize → Approve, Gross pay → Pay before taxes, Deferred OT → Overtime
   paid next time, Overtime premium 50% → Time and a half. Explain each amount with "Show the math". Write dates in messages
   as Dec 20, not 2026-12-20.
   *2026-12-28:* The home screen uses the plain wording and explains each amount. **Still open:** Past pay periods, the settings, the employee dialog, the PDF, and the error messages. "Finalize" and "Approve" are the same thing under two names until then.
+  *Done 2026-12-28:* The remaining screens, reports, and messages use the same wording. The code still says finalize and lock.
 - [x] **32. The holiday calendar starts empty.** Full-time employees get no holiday pay until each one is built by hand.
   *Fix:* offer a checklist of common holidays in setup.
-  *Done 2026-12-28:* Setup offers 13, with the six most common ticked. The day after Thanksgiving isn't offered, because no holiday rule gives it in every year. **Still open:** someone already set up has to add holidays one by one in Settings.
+  *Done 2026-12-28:* Setup offers 13, with the six most common ticked. The day after Thanksgiving isn't offered, because no holiday rule gives it in every year. Someone already set up can use **Add common holidays** in Settings.
 - [x] **33. Employee defaults cause mistakes.** Pay starts at $0.00 and saves that way. Hire date starts as today, so last
   week's hours are refused. There is no way to delete an employee added by mistake.
   *Done 2026-12-28:* Pay of zero is refused, the hire date starts blank and has to be chosen, and People has a Delete button for anyone with nothing recorded.
@@ -161,7 +165,9 @@ Doing this before the refactors below gives them a safety net. Update CLAUDE.md.
 
 ## 4. Move business rules out of the UI and use one clock
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* `EmployeeDto.GetsTimeOff` and `TimeOffService.ListBookableTypesAsync` carry the rules, and every page gets `IClock`.
 
 **Problem:** `TimeView` repeats rules that live in the domain:
 
@@ -177,7 +183,9 @@ about a dozen places while the services use `IClock`.
 
 ## 5. Use one API for general settings
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* Only `InitializeAsync` (setup) and `SaveGeneralAsync` (the settings page) are left.
 
 **Problem:** `SettingsService` has two ways to change general settings. The UI uses only `SaveGeneralAsync` and
 `InitializeAsync(GeneralSettingsInput)`. The per-field setters (`ChangeScheduleAsync`, `SetPayoutDayOfMonthAsync`,
@@ -188,7 +196,9 @@ about a dozen places while the services use `IClock`.
 
 ## 6. Remove dead code and make DTO files consistent
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* `PayrollRunStatus` is gone: a run is always locked, and `PayrollRun.Lock` makes one. The database column stays.
 
 - `PayrollRunStatus.Open` is never saved; runs are written only when locked. Decide whether to drop it.
 - `IPayrollRunRepository.GetByPeriodStartAsync` has no caller outside tests.
@@ -197,7 +207,9 @@ about a dozen places while the services use `IClock`.
 
 ## 7. Split company and app preferences out of `PayrollSettings`
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* `CompanyProfile` is in the domain and `AppPreferences` in Application, each with its own table and repository.
 
 **Problem:** `PayrollSettings` holds the company name, logo, and backup count, which have nothing to do with payroll.
 Settings are saved as one record, so adding a holiday rewrites the logo blob and deletes and reinserts the whole
@@ -209,7 +221,9 @@ with a method. Item 1's snapshot reads the company details from the new place.
 
 ## 8. Bundle the inputs to `PayStatement.Calculate`
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* As described.
 
 **Problem:** `Calculate` takes 7 parameters, and `weeklyTotals` was added as an optional parameter after `previous`.
 The next input (bonuses, deductions, reimbursements) will make this worse.
@@ -218,7 +232,9 @@ The next input (bonuses, deductions, reimbursements) will make this worse.
 
 ## 9. Build tabular reports from one format-neutral model
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* As described. The two hours reports are now one class each.
 
 **Problem:** Each new tabular report needs a new `IPeriodReport` class, a new method on `IHoursReportWriter`, and a
 matching method in `PdfHoursReportWriter`.
@@ -229,7 +245,9 @@ report keeps its own layout. Update CLAUDE.md's Reports section.
 
 ## 10. Split `SettingsForm` into one control per tab
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* Also a `BackupsPage`. `TimeView`'s shifts are now their own control, `ShiftGrid`.
 
 **Problem:** `SettingsForm` is about 500 lines with three tabs that behave differently: General is saved as a whole,
 while time-off types and holidays save on each change.
@@ -239,7 +257,9 @@ get the same treatment for its daily and weekly panels.
 
 ## 11. Cut down the payroll and lock-check queries (low priority)
 
-- [ ] Done
+- [x] Done
+
+*Done 2026-12-28:* `ListLockedPeriodsAsync` and `GetLatestLockedPeriodAsync` read only the periods. The payroll queries weren't batched, since nothing feels slow.
 
 **Problem:** A payroll calculation runs about 6 queries per employee, each on a new connection, because it also
 recalculates the previous period for deferred overtime. Each time-entry edit calls `EnsureCanChangeAsync`, which loads
