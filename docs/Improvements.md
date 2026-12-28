@@ -147,7 +147,10 @@ During the real-data trial there's nothing to look at after the fact.
 
 ## 3. Share build settings and add CI
 
-- [ ] Done
+- [x] Done
+
+`Directory.Build.props`, `tests/Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, and `.github/workflows/test.yml`. Warnings
+are errors, except package security advisories. The workflow first runs when the branch is pushed.
 
 **Problem:** `TargetFramework`, `Nullable`, and `ImplicitUsings` are repeated in all 8 csproj files, and the four test
 packages are pinned separately in 4 test projects. There's no `.editorconfig` and no CI.

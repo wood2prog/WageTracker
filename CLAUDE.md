@@ -16,6 +16,10 @@ All four layers exist: domain, application, infrastructure, and the WinForms UI.
 - Run the app: `dotnet run --project src/WageTracker.WinForms`. It uses the real database under `%LOCALAPPDATA%` and writes a backup to Documents when it closes.
 - Build the installer: `dotnet build installer -c Release` produces `installer\bin\Release\WageTracker.msi`.
 
+Shared project settings are in `Directory.Build.props` (and `tests/Directory.Build.props`), and package versions are in
+`Directory.Packages.props`, so a project names a package without a version. Warnings are errors. GitHub Actions
+(`.github/workflows/test.yml`) builds and tests every push.
+
 Layout:
 
 - `src/WageTracker.Domain` has no dependencies and targets `net10.0`. Folders: `Calendar` (WorkWeek), `Employees`, `TimeTracking` (TimeEntry, WeeklyHours), `TimeOff`, `Payroll` (schedules, `PayrollSettings`, `PayStatement` calculation, and `PayrollRun` locking).
