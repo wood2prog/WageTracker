@@ -80,11 +80,13 @@ internal sealed class TimeView : UserControl, IView
         _daysOff = Build.Grid()
             .Column("Day", nameof(DayOffRow.Day), 120)
             .Column("Type", nameof(DayOffRow.Type), 120)
-            .Column("Hours", nameof(DayOffRow.Hours), 70, right: true);
+            .Column("Hours", nameof(DayOffRow.Hours), 70, right: true)
+            .Remember("Days off");
 
         var cancelDayOff = Build.Button("Cancel day off", OnCancelDayOff);
         _daysOff.EnableWhen<DayOffRow>(_ => true, cancelDayOff);
         var split = Build.Split(
+            "Hours and days off",
             Build.Group("Time worked", _weeklyBar, _dailyBar, _shifts),
             Build.Group("Days off", Build.Bar(_bookDayOff = Build.Button("Book day off...", OnBookDayOff), cancelDayOff), _daysOff),
             topShare: 0.68);

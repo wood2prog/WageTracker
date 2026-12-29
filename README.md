@@ -97,6 +97,7 @@ Anywhere you enter hours, you can type decimal hours (`7.5`) or hours and minute
 | Database | `%LOCALAPPDATA%\WageTracker\wagetracker.db` |
 | Payroll reports (PDF) | `Documents\WageTracker Reports` |
 | Backups | `Documents\WageTracker Backups` |
+| Window sizes, dividers, and column widths | `%LOCALAPPDATA%\WageTracker\layout.json` (delete it to go back to the usual layout) |
 
 The database is kept outside OneDrive on purpose, because file syncing can corrupt a database while it is open.
 

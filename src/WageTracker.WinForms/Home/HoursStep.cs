@@ -12,6 +12,8 @@ namespace WageTracker.WinForms.Home;
 /// </summary>
 internal sealed class HoursStep : StepPage
 {
+    private const string LayoutName = "Enter hours";
+
     private readonly TimeEntryService _timeEntries;
     private readonly TeamHoursService _team;
     private readonly DataGridView _grid;
@@ -29,7 +31,7 @@ internal sealed class HoursStep : StepPage
         _timeEntries = timeEntries;
         _team = team;
 
-        _grid = Build.Grid();
+        _grid = Build.Grid().Remember(LayoutName);
         _grid.ReadOnly = false;
         _grid.SelectionMode = DataGridViewSelectionMode.CellSelect;
         _grid.EditMode = DataGridViewEditMode.EditOnEnter;
@@ -144,6 +146,7 @@ internal sealed class HoursStep : StepPage
             AddColumn(team[0].Weeks.Count == 1 ? "Hours worked" : $"{week.Start:MMM d} – {week.End:MMM d}", team[0].Weeks.Count == 1 ? 140 : 85);
         AddColumn("Also counted", 170);
         AddColumn("", 95);
+        _grid.RestoreColumns(LayoutName);
 
         foreach (var member in team)
         {

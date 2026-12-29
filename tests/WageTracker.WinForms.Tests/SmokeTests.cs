@@ -562,6 +562,107 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public void Dividers_column_widths_and_window_sizes_are_remembered()
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+        SavedLayout.File = Path.Combine(_folder, "layout.json");
+        try
+        {
+            RunSta(() =>
+            {
+                double share = 0;
+                float weight = 0, hoursWeight = 0;
+                using (var form = services.GetRequiredService<MainForm>())
+                {
+                    form.Show();
+                    var hours = Page<Home.HoursStep>(form);
+                    PumpUntil(() => hours.Visible && Grids(hours)[0].Rows.Count == 1);
+                    hoursWeight = Drag(Grids(hours)[0]);
+                    var past = Open<Payroll.PayrollView>(form, "Past pay periods");
+                    PumpUntil(() => Grids(past)[0].Rows.Count == 1);
+                    weight = Drag(Grids(past)[0]);
+                    form.Size = new Size(1000, 720); // moves the divider too, which isn't the user's doing
+                    PumpUntil(() => true);
+                    Assert.Null(SavedLayout.Get("divider: Past pay periods", 1));
+
+                    var split = Find<SplitContainer>(past);
+                    split.OnSplitterMoving(new SplitterCancelEventArgs(0, 0, 0, 0));
+                    split.SplitterDistance = split.Height / 3;
+                    share = (double)split.SplitterDistance / split.Height;
+                    form.Close();
+                }
+
+                SavedLayout.File = SavedLayout.File; // reads the file again, as the next start does
+                using (var form = services.GetRequiredService<MainForm>())
+                {
+                    form.Show();
+                    Assert.Equal(new Size(1000, 720), form.Size);
+                    var hours = Page<Home.HoursStep>(form);
+                    PumpUntil(() => hours.Visible && Grids(hours)[0].Rows.Count == 1);
+                    Assert.Equal(hoursWeight, Grids(hours)[0].Columns[0].FillWeight, 0.01f);
+                    var past = Open<Payroll.PayrollView>(form, "Past pay periods");
+                    PumpUntil(() => Grids(past)[0].Rows.Count == 1);
+                    Assert.Equal(weight, Grids(past)[0].Columns[0].FillWeight, 0.01f);
+                    var split = Find<SplitContainer>(past);
+                    Assert.Equal(share, (double)split.SplitterDistance / split.Height, 0.01);
+                    form.Close();
+                }
+            });
+        }
+        finally
+        {
+            SavedLayout.File = null;
+        }
+
+        // Drags the divider after the first column to the right with the mouse.
+        float Drag(DataGridView grid)
+        {
+            var before = grid.Columns[0].FillWeight;
+            var edge = grid.GetColumnDisplayRectangle(0, false).Right - 1;
+            Mouse(grid, 0x200, 0, edge);
+            Mouse(grid, 0x201, 1, edge);
+            Mouse(grid, 0x200, 1, edge + 40);
+            Mouse(grid, 0x202, 0, edge + 40);
+            PumpUntil(() => true);
+            Assert.True(grid.Columns[0].FillWeight > before, "The column didn't get wider.");
+            return grid.Columns[0].FillWeight;
+        }
+
+        static void Mouse(Control control, int message, nint buttons, int x) => SendMessage(control.Handle, message, buttons, (10 << 16) | x);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"divider: Hours and days off\":[7],\"columns: People, 8\":[0,1],\"window: MainForm\":null}")]
+    public void A_damaged_layout_file_is_ignored(string text)
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+        SavedLayout.File = Path.Combine(_folder, "layout.json");
+        File.WriteAllText(SavedLayout.File, text);
+        try
+        {
+            RunSta(() =>
+            {
+                using var form = services.GetRequiredService<MainForm>();
+                form.Show();
+                var people = Open<Employees.EmployeesView>(form, "People");
+                PumpUntil(() => Grids(people)[0].Rows.Count == 1);
+                WithDialog("Hours and days off", dialog => Click(dialog, "Done"), () => Click(people, "Hours and days off..."));
+                form.Close();
+            });
+        }
+        finally
+        {
+            SavedLayout.File = null;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    [Fact]
     public void Only_one_copy_opens_a_database()
     {
         var path = Path.Combine(_folder, "one.db");

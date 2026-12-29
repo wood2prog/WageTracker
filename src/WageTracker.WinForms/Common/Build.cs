@@ -152,9 +152,11 @@ internal static class Build
 
     /// <summary>
     /// One control above another with a movable divider, the top taking <paramref name="topShare"/> of the height. The
-    /// divider is placed once the container has a real size, since placing it earlier can be out of range.
+    /// divider is placed once the container has a real size, since placing it earlier can be out of range. After the user moves it,
+    /// it opens where they left it.
     /// </summary>
-    public static SplitContainer Split(Control top, Control bottom, double topShare)
+    /// <param name="name">Names the divider in the saved layout, so don't change it later.</param>
+    public static SplitContainer Split(string name, Control top, Control bottom, double topShare)
     {
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         top.Dock = DockStyle.Fill;
@@ -162,13 +164,26 @@ internal static class Build
         split.Panel1.Controls.Add(top);
         split.Panel2.Controls.Add(bottom);
 
+        name = $"divider: {name}";
+        if (SavedLayout.Get(name, 1) is [> 0 and < 1 and var share])
+            topShare = share;
         var placed = false;
         split.SizeChanged += (_, _) =>
         {
             if (placed || split.Height < 4 * (split.Panel1MinSize + split.Panel2MinSize))
                 return;
-            split.SplitterDistance = (int)(split.Height * topShare);
+            split.SplitterDistance = Math.Clamp((int)Math.Round(split.Height * topShare),
+                split.Panel1MinSize, split.Height - split.Panel2MinSize - split.SplitterWidth);
             placed = true;
+        };
+        // The divider also moves when the window is resized; only a move by the user is saved.
+        var moving = false;
+        split.SplitterMoving += (_, _) => moving = true;
+        split.SplitterMoved += (_, _) =>
+        {
+            if (moving && split.Height > 0)
+                SavedLayout.Set(name, (double)split.SplitterDistance / split.Height);
+            moving = false;
         };
         return split;
     }

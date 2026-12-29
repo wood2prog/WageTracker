@@ -68,7 +68,8 @@ internal sealed class PayrollView : UserControl, IView
             .Column("Overtime pay", nameof(StatementRow.OvertimePay), 90, right: true)
             .Column("Overtime paid next time", nameof(StatementRow.Deferred), 105, right: true)
             .Column("Unused vacation", nameof(StatementRow.VacationPayout), 95, right: true)
-            .Column("Pay before taxes", nameof(StatementRow.Gross), 95, right: true);
+            .Column("Pay before taxes", nameof(StatementRow.Gross), 95, right: true)
+            .Remember("Past pay periods, people");
         _statements.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         _statements.SelectionChanged += (_, _) => ShowWeeks();
 
@@ -77,13 +78,14 @@ internal sealed class PayrollView : UserControl, IView
             .Column("Worked", nameof(WeekRow.Worked), 80, right: true)
             .Column("Time off", nameof(WeekRow.TimeOff), 80, right: true)
             .Column("Regular", nameof(WeekRow.Regular), 80, right: true)
-            .Column("Overtime", nameof(WeekRow.Overtime), 80, right: true);
+            .Column("Overtime", nameof(WeekRow.Overtime), 80, right: true)
+            .Remember("Past pay periods, weeks");
         _weeksGroup = Build.Group("Weeks", _math, _weeks);
 
         var totals = Build.Bar(_total);
         totals.Dock = DockStyle.Bottom;
         _math.AccessibleName = "How this person's pay was worked out";
-        var split = Build.Split(Build.Group("Everyone's pay", totals, _statements), _weeksGroup, topShare: 0.6);
+        var split = Build.Split("Past pay periods", Build.Group("Everyone's pay", totals, _statements), _weeksGroup, topShare: 0.6);
 
         var header = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
         header.Controls.Add(Build.Bar(

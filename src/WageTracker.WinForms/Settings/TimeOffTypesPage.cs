@@ -18,7 +18,8 @@ internal sealed class TimeOffTypesPage : UserControl
             .Column("Name", nameof(TypeRow.Name), 160)
             .Column("Hours per day", nameof(TypeRow.Hours), 90, right: true)
             .Column("Kind", nameof(TypeRow.Kind), 200)
-            .Column("Status", nameof(TypeRow.Status), 90);
+            .Column("Status", nameof(TypeRow.Status), 90)
+            .Remember("Time-off types");
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OnEdit(this, EventArgs.Empty); };
 
         var edit = Build.Button("Edit...", OnEdit);

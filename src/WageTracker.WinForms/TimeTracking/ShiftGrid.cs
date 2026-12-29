@@ -28,7 +28,8 @@ internal sealed class ShiftGrid : UserControl
         _grid.StandardTab = false; // Tab goes to the next cell
         _grid.AccessibleName = "Shifts this week";
         _grid.Column("Day", "", 120).Column("Start", "", 70, right: true).Column("End", "", 70, right: true)
-            .Column("Unpaid break (minutes)", "", 80, right: true).Column("Hours", "", 60, right: true).Column("", "", 150);
+            .Column("Unpaid break (minutes)", "", 80, right: true).Column("Hours", "", 60, right: true).Column("", "", 150)
+            .Remember("Shifts");
         _grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
 
         _grid.CellValueChanged += (_, e) =>

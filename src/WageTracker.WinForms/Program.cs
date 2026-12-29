@@ -36,7 +36,10 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             errorLog.Log("Unhandled error", e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject.ToString()));
 
-        using var instance = SingleInstance.TryStart(services.GetRequiredService<StorageOptions>().DatabasePath);
+        var databasePath = services.GetRequiredService<StorageOptions>().DatabasePath;
+        SavedLayout.File = Path.Combine(Path.GetDirectoryName(databasePath) ?? "", "layout.json");
+
+        using var instance = SingleInstance.TryStart(databasePath);
         if (instance is null)
         {
             Ui.ShowInfo(null, "WageTracker is already open. Look for it on the taskbar.");

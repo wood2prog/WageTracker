@@ -1,5 +1,10 @@
 # Session notes
 
+## 2026-12-29: Version 1.3.1 remembers the layout
+
+- The owner installed 1.3.0 and it works. Dividers went back to their usual place each time a window opened.
+- `Common/SavedLayout` keeps window sizes, dividers, and column widths in `layout.json`, not the database, so they don't change backups or restore with them.
+
 ## 2026-12-29: Version 1.3.0, after a trial with a copy of the real data
 
 - The upgrade worked and pay for every period matched 1.2.3.

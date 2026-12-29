@@ -1,6 +1,6 @@
 # Next
 
-**State (2026-12-29):** v1.3.0, with everything in `docs/Improvements.md` except item 37, on branch `guided-path`. Nothing is
+**State (2026-12-29):** v1.3.1, with everything in `docs/Improvements.md` except item 37, on branch `guided-path`. Nothing is
 pushed. All tests pass and the installer builds. The database schema went from version 6 to 15.
 
 **Waiting on the owner:**
@@ -20,4 +20,6 @@ doesn't need signing, because the app is only for the owner's company (22).
 **Tried on a copy of the real data (2026-12-29):** the upgrade from schema 6 to 14, and pay for every period, which matches the old
 version exactly. Backing up, reopening and approving again, restoring, and adding and removing a password also worked. Schema 15 (the hours in a long week) was added after that trial.
 
-**Next step:** the owner installs `installer/bin/Release/WageTracker.msi` (1.3.0, over 1.2.3). If it works, merge `guided-path` into `main`.
+**The owner installed 1.3.0 and says it works well.** 1.3.1 adds remembering window sizes, dividers, and column widths.
+
+**Next step:** the owner installs 1.3.1 from `installer/bin/Release/WageTracker.msi`. Then merge `guided-path` into `main`, if the owner agrees.

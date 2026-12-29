@@ -13,6 +13,41 @@ internal class AppForm : Form
         StartPosition = FormStartPosition.CenterParent;
         Icon = AppIcon;
     }
+
+    private string LayoutName => $"window: {GetType().Name}";
+
+    private Size _openedWith;
+
+    /// <summary>Opens a window that can be resized at the size it was left.</summary>
+    protected override void OnLoad(EventArgs e)
+    {
+        if (FormBorderStyle == FormBorderStyle.Sizable && SavedLayout.Get(LayoutName, 3) is [var width, var height, var maximized])
+        {
+            var screen = Screen.FromControl(this).WorkingArea;
+            var scale = DeviceDpi / 96.0;
+            Size = new Size((int)Math.Min(width * scale, screen.Width), (int)Math.Min(height * scale, screen.Height));
+            if (StartPosition == FormStartPosition.CenterParent && Owner is not null)
+                CenterToParent();
+            else
+                CenterToScreen();
+            if (maximized > 0)
+                WindowState = FormWindowState.Maximized;
+        }
+        _openedWith = Size;
+        base.OnLoad(e);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // A size that wasn't changed isn't saved, so it can still follow the app's own.
+        if (FormBorderStyle == FormBorderStyle.Sizable && WindowState != FormWindowState.Minimized && Size != _openedWith)
+        {
+            var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
+            var scale = DeviceDpi / 96.0;
+            SavedLayout.Set(LayoutName, size.Width / scale, size.Height / scale, WindowState == FormWindowState.Maximized ? 1 : 0);
+        }
+        base.OnFormClosed(e);
+    }
 }
 
 /// <summary>

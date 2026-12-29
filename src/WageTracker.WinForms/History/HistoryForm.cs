@@ -27,7 +27,8 @@ internal sealed class HistoryForm : AppForm
             .Column("About", nameof(Row.About), 90)
             .Column("What", nameof(Row.What), 120)
             .Column("Before", nameof(Row.Before), 180)
-            .Column("After", nameof(Row.After), 180);
+            .Column("After", nameof(Row.After), 180)
+            .Remember("Change history");
         _grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells;
         _grid.AccessibleName = "Changes, newest first";

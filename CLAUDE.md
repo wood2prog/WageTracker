@@ -50,6 +50,7 @@ Layout:
   - Use `Common/OptionalDatePicker` for a date the user has to choose or can leave out. It starts blank instead of showing today.
   - Colors come from `Common/Theme.cs`, which follows high contrast mode. Open files, folders, and emails through `Common/Shell.cs`, so tests can record it.
   - `Settings/SettingsForm` has one control per tab. `GeneralSettingsPage` and `BackupsPage` are a `SavedPage`, edited and saved as a whole; `TimeOffTypesPage`, `HolidaysPage`, and `SecurityPage` save on each change.
+  - `Common/SavedLayout` remembers window sizes, dividers, and column widths in `layout.json` next to the database. End a grid's columns with `.Remember("name")` and give `Build.Split` a name; `AppForm` handles the size of resizable windows. Tests leave `SavedLayout.File` unset.
   - Turn off buttons that need a selected row with `grid.EnableWhen<TRow>(...)`.
   - Forms are laid out in code, not the designer, using the helpers in `Common/Build.cs`. Dialogs derive from `DialogForm`, whose OK button runs `SaveAsync` and stays open if it throws. Wrap service calls in `Ui.RunAsync`, which shows the message for the expected exceptions (plus the UI's own `InputException`). `Ui.ShowError` writes any other exception to `Ui.ErrorLog`, which tests leave unset. All message boxes go through `Ui.MessageBoxShow` so tests can record them.
   - Hours can be typed as `7.5` or `7:30`. `Formats.TryParseHours` converts them to decimal hours before they reach a service.

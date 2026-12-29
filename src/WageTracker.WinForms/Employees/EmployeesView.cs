@@ -30,7 +30,8 @@ internal sealed class EmployeesView : UserControl, IView
             .Column("Hours entered", nameof(EmployeeRow.HoursEntered), 90)
             .Column("Hired", nameof(EmployeeRow.Hired), 100)
             .Column("Last day", nameof(EmployeeRow.Ended), 100)
-            .Column($"Vacation {clock.Today.Year}", nameof(EmployeeRow.Vacation), 120);
+            .Column($"Vacation {clock.Today.Year}", nameof(EmployeeRow.Vacation), 120)
+            .Remember("People");
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OnEdit(this, EventArgs.Empty); };
 
         _showFormer = new CheckBox { Text = "Show former employees", AutoSize = true, Margin = new Padding(12, 7, 3, 3) };

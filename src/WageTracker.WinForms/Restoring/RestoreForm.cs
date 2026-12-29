@@ -36,7 +36,8 @@ internal sealed class RestoreForm : AppForm
         _grid = Build.Grid()
             .Column("Made", nameof(BackupRow.Made), 160)
             .Column("What it is", nameof(BackupRow.Kind), 200)
-            .Column("", nameof(BackupRow.Protected), 90);
+            .Column("", nameof(BackupRow.Protected), 90)
+            .Remember("Backups");
         _grid.AccessibleName = "Backups, newest first";
 
         var restore = Build.Button("Restore this one", async (_, _) =>

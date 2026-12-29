@@ -23,7 +23,8 @@ internal sealed class HolidaysPage : UserControl
             .Column("Holiday", nameof(HolidayRow.Name), 150)
             .Column("Falls on", nameof(HolidayRow.Rule), 190)
             .Column("Date that year", nameof(HolidayRow.Date), 150)
-            .Column("", nameof(HolidayRow.Observed), 70);
+            .Column("", nameof(HolidayRow.Observed), 70)
+            .Remember("Holidays");
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OnEdit(this, EventArgs.Empty); };
 
         var edit = Build.Button("Edit...", OnEdit);

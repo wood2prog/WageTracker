@@ -28,7 +28,8 @@ internal sealed class CheckStep : StepPage
         _pay = Build.Grid()
             .Column("Person", nameof(PayRow.Person), 110)
             .Column("How we got this", nameof(PayRow.Math), 300)
-            .Column("Pay before taxes", nameof(PayRow.Pay), 130, right: true);
+            .Column("Pay before taxes", nameof(PayRow.Pay), 130, right: true)
+            .Remember("Check and fix");
         _pay.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         _pay.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         _pay.RowsDefaultCellStyle.Padding = new Padding(0, 4, 0, 4);
