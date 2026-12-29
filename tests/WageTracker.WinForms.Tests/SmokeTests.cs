@@ -324,6 +324,26 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public void About_shows_the_version()
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<MainForm>();
+            form.Show();
+            var about = form.MainMenuStrip!.Items.Cast<ToolStripItem>().Single(i => i.Text == "&About");
+            WithDialog("About WageTracker", dialog =>
+            {
+                Assert.Matches(@"^Version \d+\.\d+\.\d+$", Find<Label>(dialog, l => l.Text.StartsWith("Version")).Text);
+                Click(dialog, "Close");
+            }, about.PerformClick);
+            form.Close();
+        });
+    }
+
+    [Fact]
     public void Hours_that_make_no_sense_are_refused_and_put_back()
     {
         using var services = BuildServices();

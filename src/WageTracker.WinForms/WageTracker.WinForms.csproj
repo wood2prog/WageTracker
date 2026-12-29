@@ -21,7 +21,7 @@
     <AssemblyName>WageTracker</AssemblyName>
     <RootNamespace>WageTracker.WinForms</RootNamespace>
     <ApplicationIcon>Resources\WageTracker.ico</ApplicationIcon>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>WageTracker</Product>
   </PropertyGroup>
 

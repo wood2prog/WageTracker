@@ -1,5 +1,9 @@
 # Session notes
 
+## 2026-12-29: Version 1.4.1, About window
+
+- `AboutForm` shows the version, read from the assembly so it follows `<Version>` in the csproj. It opens from About at the right end of the menu bar.
+
 ## 2026-12-29: Version 1.4.0, daily overtime and a low-rate warning (item 37)
 
 - The owner answered the pay-rule questions. The answers are under item 37.

@@ -105,6 +105,7 @@ internal sealed class MainForm : AppForm
         file.DropDownItems.Add("E&xit", null, (_, _) => Close());
         var menu = new MenuStrip();
         menu.Items.Add(file);
+        menu.Items.Add(new ToolStripMenuItem("&About", null, OnAbout) { Alignment = ToolStripItemAlignment.Right });
 
         Controls.Add(_pages);
         Controls.Add(_nav);
@@ -174,6 +175,12 @@ internal sealed class MainForm : AppForm
         using var form = new TimeForm(new TimeView(_employees, _timeEntries, _timeOff, _holidays, _clock), employeeId, date);
         form.ShowDialog(this);
         return Task.CompletedTask;
+    }
+
+    private void OnAbout(object? sender, EventArgs e)
+    {
+        using var form = new AboutForm();
+        form.ShowDialog(this);
     }
 
     private void OnHistory(object? sender, EventArgs e)
