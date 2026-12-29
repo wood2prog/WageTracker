@@ -3,7 +3,7 @@
 Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
 2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
 
-**Still open:** 22, which needs a code-signing certificate, and 37, which needs an accountant. Everything else is done.
+**Still open:** 37, which needs an accountant. Everything else is done or decided.
 
 # Review of 2026-12-28
 
@@ -57,9 +57,10 @@ code or looking at the screens.
 - [x] **21. Birth date is required but never used.** The form also fills in a date 30 years ago, so a made-up one is easily
   saved. *Fix:* remove it or make it optional and blank.
   *Done 2026-12-28:* Optional and blank. Dates already saved are kept, including any made up by the old form; clear the box to remove one.
-- [ ] **22. The installer isn't signed.** Windows shows an unknown-publisher warning. *Fix:* sign the exe and MSI.
-  *2026-12-28:* The installer build signs the app and the MSI when it is given a certificate (see the README). **Still open:** the
-  owner has to buy a code-signing certificate. The signing step hasn't been run with one.
+- [x] **22. The installer isn't signed.** Windows shows an unknown-publisher warning. *Fix:* sign the exe and MSI.
+  *2026-12-28:* The installer build signs the app and the MSI when it is given a certificate (see the README).
+  *Decided 2026-12-29:* not needed, because WageTracker is only for the owner's company. Windows will say "Unknown publisher" when it
+  is installed. The signing step stays in the installer build, but has never been run with a certificate.
 - [x] **23. Each Windows user gets a separate, empty database.** The app installs for everyone, but its data is per user, so a
   second person sees a blank app. *Fix:* explain it at setup, or support a shared location with sign-in. Also allow only
   one running copy.
