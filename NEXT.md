@@ -21,5 +21,8 @@ version exactly. Backing up, reopening and approving again, restoring, and addin
 
 **The owner installed 1.3.0 and says it works well.** 1.3.1 adds remembering window sizes, dividers, and column widths.
 
-**Next step:** the owner installs 1.3.1 from `installer/bin/Release/WageTracker.msi`. After that, only item 37 is left. The GitHub
-repository is public, so keep real names and pay out of everything committed.
+**Next step:** the owner installs 1.3.1 from `installer/bin/Release/WageTracker.msi`. After that, only item 37 is left in the backlog.
+A small chore: `.github/workflows/test.yml` uses `actions/checkout@v4` and `actions/setup-dotnet@v4`, which GitHub warns run on an
+outdated Node.js. Move them to newer versions.
+
+**Keep in mind:** the GitHub repository is public, so keep real names and pay out of everything committed. `main` is the only branch.
