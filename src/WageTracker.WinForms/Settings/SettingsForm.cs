@@ -19,7 +19,7 @@ internal sealed class SettingsForm : AppForm
     public SettingsForm(
         SettingsService settings, HolidayService holidays, PreferencesService preferences, BackupService backups, SecurityService security, IClock clock)
     {
-        _general = new GeneralSettingsPage(settings, clock);
+        _general = new GeneralSettingsPage(settings, preferences, clock);
         _types = new TimeOffTypesPage(settings);
         _holidays = new HolidaysPage(holidays, clock);
         _backups = new BackupsPage(preferences, backups);

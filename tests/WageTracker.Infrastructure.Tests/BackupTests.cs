@@ -196,7 +196,7 @@ public sealed class BackupTests : IDisposable
         Assert.Equal(AppPreferences.Default, await preferences.GetAsync());
 
         await company.SaveAsync(new CompanyProfile("Acme Tools", TempDatabase.Png));
-        var changed = new AppPreferences(30, @"E:\Backups", @"F:\More", 5, true);
+        var changed = new AppPreferences(30, @"E:\Backups", @"F:\More", 5, true, 65);
         await preferences.SaveAsync(changed);
 
         var loaded = await company.GetAsync();

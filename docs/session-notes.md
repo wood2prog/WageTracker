@@ -1,5 +1,12 @@
 # Session notes
 
+## 2026-12-29: Version 1.3.0, after a trial with a copy of the real data
+
+- The upgrade worked and pay for every period matched 1.2.3.
+- The long-week question starts at 70 hours instead of 60, because weeks over 60 are ordinary here. Settings > General changes it. It is in `AppPreferences`, since it doesn't affect pay.
+- The check step shows its questions next to the pay table, and the main window can't be made smaller than 860 × 680.
+- Signing the installer was decided against (22).
+
 ## 2026-12-28: Password, encrypted backups, restore, and signing step (items 18, 19, 23, 35, part of 22)
 
 - SQLite now comes from `SQLite3MC.PCLRaw.bundle`. Its online backup refuses to copy between plain and encrypted databases, and two such copies of the same data differ, so backups copy the file itself under a write lock. That keeps the "skip if unchanged" check working.

@@ -127,7 +127,7 @@ public class PayrollPathTests
     {
         var app = new TestApp();
         var ada = await app.AddHourlyAsync(recording: TimeRecording.Weekly);
-        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 70m);
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 75m);
 
         var check = await LongWeekAsync();
         Assert.Equal((ada.Id, Sunday, false), (check.EmployeeId, check.WeekStart, check.IsAnswered));
@@ -138,12 +138,26 @@ public class PayrollPathTests
         Assert.False((await LongWeekAsync()).IsAnswered);
         await Assert.ThrowsAsync<DomainException>(() => app.PayrollService.AnswerCheckAsync(Sunday, check.Key, isFine: true));
 
-        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 70m);
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 75m);
         await app.PayrollService.AnswerCheckAsync(Sunday, check.Key, isFine: false);
         Assert.False((await LongWeekAsync()).IsAnswered);
 
         async Task<PayrollCheckDto> LongWeekAsync() =>
             (await app.PayrollService.CheckAsync(Sunday)).Single(c => c.Kind == PayrollCheckKind.LongWeek);
+    }
+
+    [Fact]
+    public async Task Only_weeks_over_the_chosen_hours_are_asked_about()
+    {
+        var app = new TestApp();
+        var ada = await app.AddHourlyAsync(recording: TimeRecording.Weekly);
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 70m);
+        Assert.False(await AsksAsync());
+
+        await app.PreferencesService.SaveAsync(await app.PreferencesService.GetAsync() with { LongWeekHours = 69 });
+        Assert.True(await AsksAsync());
+
+        async Task<bool> AsksAsync() => (await app.PayrollService.CheckAsync(Sunday)).Any(c => c.Kind == PayrollCheckKind.LongWeek);
     }
 
     [Fact]

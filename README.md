@@ -46,7 +46,7 @@ Everything can be changed later from **Settings**.
 WageTracker opens on the pay period to work on now, with four steps:
 
 1. **Enter hours**: everyone on one screen, with a column for each week. Type weekly totals, which save as you go, or click a week to enter someone's shifts. **Days off...** books vacation and other time off.
-2. **Check and fix**: asks about anything unusual, such as missing hours, a week over 60 hours, $0 pay, or a vacation payout. Fix each one or say it's right. It also shows each person's pay and how it was worked out.
+2. **Check and fix**: asks about anything unusual, such as missing hours, a week over 70 hours, $0 pay, or a vacation payout. Fix each one or say it's right. It also shows each person's pay and how it was worked out.
 3. **Approve**: locks the hours and makes the PDF report. This is possible once the pay period is over.
 4. **Send to accountant**: open the report, show it in its folder, or start an email, then choose **I've sent it**. Windows can't attach the file for you, so its folder opens next to the email.
 

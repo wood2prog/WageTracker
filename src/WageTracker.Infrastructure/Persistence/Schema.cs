@@ -295,5 +295,7 @@ internal static class Schema
         ALTER TABLE app_preferences ADD COLUMN lock_after_minutes INTEGER NOT NULL DEFAULT 15;
         ALTER TABLE app_preferences ADD COLUMN password_declined INTEGER NOT NULL DEFAULT 0;
         """,
+
+        "ALTER TABLE app_preferences ADD COLUMN long_week_hours INTEGER NOT NULL DEFAULT 70;",
     ];
 }

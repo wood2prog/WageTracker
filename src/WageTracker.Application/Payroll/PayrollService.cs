@@ -19,12 +19,10 @@ public sealed class PayrollService(
     IPayrollRunRepository runs,
     ICheckAnswerRepository answers,
     IPayrollReportWriter reportWriter,
+    IAppPreferencesRepository preferences,
     BackupService backup,
     IClock clock)
 {
-    /// <summary>A week with more hours than this is pointed out before finalizing.</summary>
-    private const decimal UnusualWeekHours = 60m;
-
     /// <summary>
     /// The payroll for the period containing <paramref name="date"/>: the stored statements if the
     /// period is locked, otherwise a preview calculated from the current data.
@@ -77,6 +75,7 @@ public sealed class PayrollService(
     {
         var staff = (await employees.ListAsync()).ToDictionary(e => e.Id);
         var answered = await answers.ListAsync(run.Start);
+        var longWeek = (await preferences.GetAsync()).LongWeekHours;
         var checks = new List<PayrollCheckDto>();
 
         if (await runs.LockedThroughAsync() is null)
@@ -96,7 +95,7 @@ public sealed class PayrollService(
                     && staff[s.EmployeeId].WeekdaysEmployed(week.Start, week.End) > 0)
                     Add(PayrollCheckKind.NoHours, $"{s.EmployeeName} has no hours worked in {weekOf}"
                         + (week.TimeOffHours > 0 ? $", only {week.TimeOffHours:0.##} hours of time off." : "."), s, week, week.TimeOffHours);
-                if (week.WorkedHours > UnusualWeekHours)
+                if (week.WorkedHours > longWeek)
                     Add(PayrollCheckKind.LongWeek, $"{s.EmployeeName} worked {week.WorkedHours:0.##} hours in {weekOf}.", s, week, week.WorkedHours);
             }
             if (s.VacationDaysPaidOut > 0)

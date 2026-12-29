@@ -278,11 +278,11 @@ public sealed class SmokeTests : IDisposable
                 PumpUntil(() => hours.Visible);
 
                 // What is still being typed is saved on the way to the next step.
-                Type(hours, "70");
+                Type(hours, "75");
                 Click(hours, "Next: check the numbers");
                 PumpUntil(() => check.Visible);
-                Assert.Equal(70m, WeeklyHours(services, ada));
-                Assert.Contains("30 hours of overtime at", (string)Grids(check)[0].Rows[0].Cells[1].Value!);
+                Assert.Equal(75m, WeeklyHours(services, ada));
+                Assert.Contains("35 hours of overtime at", (string)Grids(check)[0].Rows[0].Cells[1].Value!);
 
                 Click(check, "It's right");
                 PumpUntil(() => !HasButton(check, "It's right"));

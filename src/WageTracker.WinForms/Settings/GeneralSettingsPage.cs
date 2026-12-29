@@ -12,6 +12,7 @@ namespace WageTracker.WinForms.Settings;
 internal sealed class GeneralSettingsPage : SavedPage
 {
     private readonly SettingsService _settings;
+    private readonly PreferencesService _preferences;
     private readonly IClock _clock;
     private readonly ComboBox _frequency = Build.DropDown(180);
     private readonly DateTimePicker _anchor = Build.DatePicker();
@@ -19,14 +20,16 @@ internal sealed class GeneralSettingsPage : SavedPage
     private readonly NumericUpDown _payday = Build.Number(1, PayrollSettings.MaxPayoutDayOfMonth, width: 70);
     private readonly TextBox _overtimeThreshold = new() { Width = 70, TextAlign = HorizontalAlignment.Right };
     private readonly CheckBox _timeOffCounts = new() { Text = "Paid time off counts toward overtime", AutoSize = true };
+    private readonly NumericUpDown _longWeek = Build.Number(1, AppPreferences.MaxLongWeekHours, width: 70);
     private readonly ComboBox _unusedVacation = Build.DropDown(220);
     private readonly TextBox _companyName = new() { Width = 320, MaxLength = CompanyProfile.MaxNameLength };
     private readonly PictureBox _logo = new() { Size = new Size(200, 80), SizeMode = PictureBoxSizeMode.Zoom, BorderStyle = BorderStyle.FixedSingle };
     private byte[]? _logoBytes;
 
-    public GeneralSettingsPage(SettingsService settings, IClock clock)
+    public GeneralSettingsPage(SettingsService settings, PreferencesService preferences, IClock clock)
     {
         _settings = settings;
+        _preferences = preferences;
         _clock = clock;
 
         _frequency.SetChoices([
@@ -52,6 +55,8 @@ internal sealed class GeneralSettingsPage : SavedPage
         Note($"1 to {PayrollSettings.MaxPayoutDayOfMonth}. Each pay period is paid on the first payday after it ends.");
         Field("Overtime starts after", Build.Row(_overtimeThreshold, Build.Text("hours in a week")));
         Field("", _timeOffCounts);
+        Field("Ask about weeks over", Build.Row(_longWeek, Build.Text("hours")));
+        Note("Before a pay period is approved, WageTracker asks whether a longer week is right. This doesn't change anyone's pay.");
         Field("Vacation left at year end", _unusedVacation);
         Note("Someone who leaves is always paid for the vacation they have left. Some states don't allow vacation to be lost, so check " +
             "before you choose that.");
@@ -59,7 +64,7 @@ internal sealed class GeneralSettingsPage : SavedPage
         Field("Company name", _companyName);
         Field("Logo", Build.Row(_logo, Build.Button("Choose...", OnChooseLogo), Build.Button("Remove", OnRemoveLogo)));
         Note("The name and logo appear at the top of the reports. The logo must be a PNG or JPEG of at most 2 MB.");
-        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _timeOffCounts, _unusedVacation, _companyName);
+        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _timeOffCounts, _longWeek, _unusedVacation, _companyName);
     }
 
     protected override async Task LoadFieldsAsync()
@@ -71,6 +76,7 @@ internal sealed class GeneralSettingsPage : SavedPage
         _payday.Value = payroll.PayoutDayOfMonth;
         _overtimeThreshold.Text = Formats.Hours(payroll.OvertimeThresholdHours);
         _timeOffCounts.Checked = payroll.TimeOffCountsTowardOvertime;
+        _longWeek.Value = (await _preferences.GetAsync()).LongWeekHours;
         _unusedVacation.Select(payroll.UnusedVacation);
         _companyName.Text = name ?? "";
         _scheduleNote.Text = (payroll.ScheduleEffectiveFrom is { } from ? $"The current schedule started {Formats.Date(from)}. " : "")
@@ -78,10 +84,10 @@ internal sealed class GeneralSettingsPage : SavedPage
         SetLogo(logo);
     }
 
-    protected override Task SaveFieldsAsync()
+    protected override async Task SaveFieldsAsync()
     {
         var frequency = _frequency.SelectedValue<PayFrequency>();
-        return _settings.SaveGeneralAsync(new GeneralSettingsInput(
+        await _settings.SaveGeneralAsync(new GeneralSettingsInput(
             new ScheduleInput(frequency, frequency == PayFrequency.BiWeekly ? _anchor.ToDateOnly() : null),
             (int)_payday.Value,
             Formats.RequireHours(_overtimeThreshold.Text, "hours before overtime starts"),
@@ -89,6 +95,7 @@ internal sealed class GeneralSettingsPage : SavedPage
             _unusedVacation.SelectedValue<UnusedVacation>(),
             _companyName.Text,
             _logoBytes));
+        await _preferences.SaveAsync(await _preferences.GetAsync() with { LongWeekHours = (int)_longWeek.Value });
     }
 
     private void OnChooseLogo(object? sender, EventArgs e)

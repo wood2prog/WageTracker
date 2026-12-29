@@ -76,7 +76,7 @@ internal sealed class MainForm : AppForm
         Text = Ui.AppName;
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1100, 760);
-        MinimumSize = new Size(800, 560);
+        MinimumSize = new Size(860, 680);
 
         _nav = Build.Bar();
         _nav.Padding = new Padding(12, 6, 12, 6);

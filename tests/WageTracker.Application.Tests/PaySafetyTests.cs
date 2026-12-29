@@ -207,7 +207,7 @@ public class PaySafetyTests
         var app = new TestApp();
         var ada = SavedWithoutPay(); // no longer allowed, but earlier versions saved it
         await app.Employees.AddAsync(ada);
-        await app.WorkWeekAsync(ada.Id, 13m);
+        await app.WorkWeekAsync(ada.Id, 15m);
         await app.PayrollService.FinalizeAsync(Sunday);
 
         var next = await app.PayrollService.CheckAsync(Sunday.AddDays(7));
@@ -215,7 +215,7 @@ public class PaySafetyTests
         var first = await app.PayrollService.CheckAsync(Sunday);
 
         Assert.Equal(["Ada Lovelace's pay is $0.00.", "Ada Lovelace has no hours worked in the week of Sep 13."], next.Select(c => c.Message));
-        Assert.Contains("Ada Lovelace worked 65 hours in the week of Sep 6.", first.Select(c => c.Message));
+        Assert.Contains("Ada Lovelace worked 75 hours in the week of Sep 6.", first.Select(c => c.Message));
         Assert.Contains(first, c => c.Message.StartsWith("This is the first pay period"));
     }
 

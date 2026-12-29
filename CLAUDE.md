@@ -98,7 +98,7 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - the overtime threshold and the "time off counts toward overtime" option;
   - time-off types and the holiday calendar;
   - in `CompanyProfile`, the company name (optional, up to 100 characters) and logo (optional PNG or JPEG, up to 2 MB, stored in the database), both shown in the report header;
-  - in `AppPreferences`, the days of backups to keep (1–365, default 10), the backups folder and a second one, the minutes before locking (default 15, 0 for never), and whether the offer of a password was declined.
+  - in `AppPreferences`, the days of backups to keep (1–365, default 10), the backups folder and a second one, the minutes before locking (default 15, 0 for never), whether the offer of a password was declined, and the hours over which a week is asked about in the check step (default 70, edited on the General tab).
 - **Backups**:
   - The UI calls `BackupService.BackupAsync()` when the app exits, and `PayrollService` calls it before finalizing or reopening.
   - Each backup is a checked copy of the database file named `WageTracker yyyy-MM-dd HH-mm-ss.db` (`.wtbackup` if protected), saved in the chosen folder or `Documents\WageTracker Backups`, with a copy in the second folder. An unavailable folder gives a warning, never a failure.

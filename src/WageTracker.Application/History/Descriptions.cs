@@ -58,6 +58,7 @@ internal static class Descriptions
         new("Days of backups to keep", p.BackupDays.ToString(CultureInfo.CurrentCulture)),
         new("Backups folder", p.BackupsFolder ?? "The usual one"),
         new("Second backups folder", p.SecondBackupsFolder),
+        new("Asks about weeks over", $"{p.LongWeekHours} hours"),
         new("Password asked for after", p.LockAfterMinutes == 0 ? "Never" : $"{p.LockAfterMinutes} minutes without use"),
     ];
 

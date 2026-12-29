@@ -304,7 +304,7 @@ internal sealed class TestApp
     public SettingsService SettingsService => new(Settings, Company, Runs, new FakeImageValidator());
     public PreferencesService PreferencesService => new(Preferences);
     public HolidayService HolidayService => new(Settings);
-    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Company, Runs, CheckAnswers, Reports, BackupService, Clock);
+    public PayrollService PayrollService => new(Employees, TimeEntries, WeeklyHours, TimeOff, Settings, Company, Runs, CheckAnswers, Reports, Preferences, BackupService, Clock);
 
     public PayrollSettings CurrentSettings => Settings.Current!;
 
