@@ -7,6 +7,10 @@ namespace WageTracker.WinForms.Employees;
 /// <summary>Adds or edits an employee.</summary>
 internal sealed class EmployeeForm : DialogForm
 {
+    private const string UsualOvertime = "Time and a half is the usual rate.";
+    private const string LowOvertime =
+        "This is less than time and a half, which is usually the least the law allows for overtime. Check before you use it.";
+
     private readonly Func<EmployeeInput, Task> _save;
     private readonly TextBox _firstName = new() { Width = 220 };
     private readonly TextBox _lastName = new() { Width = 220 };
@@ -19,6 +23,7 @@ internal sealed class EmployeeForm : DialogForm
     private readonly Label _amountUnit = Build.Text();
     private readonly CheckBox _overtimeEligible = new() { Text = "Gets paid extra for overtime", AutoSize = true };
     private readonly ComboBox _overtimeRate = Build.DropDown(180);
+    private readonly Label _overtimeNote;
     private readonly NumericUpDown _vacationDays = Build.Number(0, 366);
     private readonly ComboBox _timeRecording = Build.DropDown(220);
     private readonly ComboBox _payStarts = Build.DropDown(260);
@@ -54,6 +59,9 @@ internal sealed class EmployeeForm : DialogForm
         Field("Pay", Build.Row(_amount, _amountUnit));
         Field("", _overtimeEligible);
         Field("Overtime pays", _overtimeRate);
+        _overtimeNote = Note(UsualOvertime);
+        _overtimeRate.SelectedIndexChanged += (_, _) => WarnOfLowOvertime();
+        _overtimeEligible.CheckedChanged += (_, _) => WarnOfLowOvertime();
         if (payStarts is not null)
         {
             _payStarts.SetChoices(payStarts.Starts.Select(s => new Choice<DateOnly>(
@@ -119,6 +127,16 @@ internal sealed class EmployeeForm : DialogForm
         _overtimeRate.Select(current);
     }
 
+    /// <summary>The note stays in place and changes, since hiding it would move the fields after it.</summary>
+    private void WarnOfLowOvertime()
+    {
+        var isLow = _overtimeEligible.Checked && _overtimeRate.SelectedItem is not null
+            && _overtimeRate.SelectedValue<decimal>() < PayTerms.UsualLeastOvertimePercentage;
+        _overtimeNote.Text = isLow ? LowOvertime : UsualOvertime;
+        _overtimeNote.ForeColor = isLow ? Theme.Text : SystemColors.GrayText;
+        _overtimeNote.BackColor = isLow ? Theme.Question : Color.Empty;
+    }
+
     /// <summary>Hourly employees always earn overtime; salaried employees only when marked eligible.</summary>
     private void ShowCompensationType()
     {
@@ -127,5 +145,6 @@ internal sealed class EmployeeForm : DialogForm
         _overtimeEligible.Enabled = !hourly;
         if (hourly)
             _overtimeEligible.Checked = true;
+        WarnOfLowOvertime();
     }
 }

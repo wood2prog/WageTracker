@@ -75,6 +75,7 @@ public sealed class PayrollService(
     {
         var staff = (await employees.ListAsync()).ToDictionary(e => e.Id);
         var answered = await answers.ListAsync(run.Start);
+        var dailyThreshold = (await settings.RequireAsync()).DailyOvertimeThresholdHours;
         var longWeek = (await preferences.GetAsync()).LongWeekHours;
         var checks = new List<PayrollCheckDto>();
 
@@ -88,6 +89,13 @@ public sealed class PayrollService(
         {
             if (s.HourlyRate == 0)
                 Add(PayrollCheckKind.ZeroPay, $"{s.EmployeeName}'s pay is {Money(0)}.", s);
+            if (s.CompensatedOvertimeHours > 0 && s.OvertimeMultiplier < 1 + PayTerms.UsualLeastOvertimePercentage / 100)
+                Add(PayrollCheckKind.LowOvertimeRate, $"{s.EmployeeName}'s overtime is paid at {s.OvertimeMultiplier:0.##} times the regular rate, "
+                    + "which is less than time and a half.", s, figure: s.OvertimeMultiplier);
+            if (dailyThreshold is { } daily && staff[s.EmployeeId].AsOf(run.Start).Compensation.OvertimeEligible
+                && (await weeklyTotals.ListForEmployeeAsync(s.EmployeeId, run.Start, run.End)).Where(w => w.Hours > daily).ToList() is { Count: > 0 } totals)
+                Add(PayrollCheckKind.DailyOvertimeUnknown, $"{s.EmployeeName}'s hours are weekly totals, so overtime for days over {daily:0.##} hours "
+                    + "isn't included.", s, figure: totals.Sum(w => w.Hours));
             foreach (var week in s.Weeks)
             {
                 var weekOf = $"the week of {week.Start.ToString("MMM d", CultureInfo.CurrentCulture)}";

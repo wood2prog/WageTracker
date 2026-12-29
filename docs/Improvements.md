@@ -3,7 +3,7 @@
 Items 1–11 come from the structure review on 2026-10-07. Items 12–37 come from the bug, security, and ease-of-use review on
 2026-12-28. Check an item off when it's done, and note anything decided along the way under it.
 
-**Still open:** 37, which needs an accountant. Everything else is done or decided.
+Everything is done or decided.
 
 # Review of 2026-12-28
 
@@ -117,9 +117,13 @@ code or looking at the screens.
 - [x] **36. Weekly pay with a monthly payday.** Every schedule pays on one day of the month, so "every week" still means one
   payday a month. Most weekly payrolls need a weekday, such as the Friday after the week ends.
   *Decided 2026-12-28:* the monthly payday is right for this company. No change.
-- [ ] **37. Have an accountant confirm the pay rules.** In particular: paying salaried overtime a period late, allowing an
+- [x] **37. Have an accountant confirm the pay rules.** In particular: paying salaried overtime a period late, allowing an
   overtime premium under 50%, and states with daily overtime, which the app doesn't calculate. Overnight shifts across a
   daylight-saving change are also off by an hour. *2026-12-28:* the owner put this off to a later session.
+  *Decided 2026-12-29:* by the owner, not yet checked by an accountant. The company is in Pennsylvania, so only hours over 40 a week
+  count; daily overtime is now a setting that is off by default. Salaried overtime is paid once someone reports it, a period later, as
+  before. Overtime under time and a half gives a warning. Unused vacation is paid at year end. Clock changes don't matter while hours
+  are entered as weekly totals, so that isn't fixed. The monthly payday stays.
 
 # Structure review of 2026-10-07
 

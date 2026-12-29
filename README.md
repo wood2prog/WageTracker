@@ -86,7 +86,7 @@ Anywhere you enter hours, you can type decimal hours (`7.5`) or hours and minute
 
 - **Pay periods** are made of whole weeks. A monthly period holds the weeks whose Sunday falls in that month, so it can end a few days into the next month.
 - **Payday** is the first payout day after the period ends.
-- **Overtime** is worked out week by week, for hours over the weekly threshold. The overtime premium is on top of the regular rate: 50% means time and a half. Salaried employees get overtime only if they are marked eligible, and it is paid in the following pay period.
+- **Overtime** is worked out week by week, for hours over the weekly threshold. If your state requires it, settings can also count hours over a number in one day, for people whose shifts are entered. No hour is counted twice, and double time isn't figured. WageTracker warns you if someone's overtime pays less than time and a half. Salaried employees get overtime only if they are marked eligible, and it is paid in the following pay period.
 - **Paid time off** (holidays, vacation, and other types you add) is only for full-time employees. Part-time employees are paid for hours worked plus overtime.
 - **Unused vacation** is paid out in the last pay period of the year, carried over, or lost, as chosen in settings. Someone who leaves is always paid for theirs in their final pay period.
 

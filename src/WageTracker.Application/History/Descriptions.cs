@@ -37,6 +37,7 @@ internal static class Descriptions
         } + (s.ScheduleEffectiveFrom is { } from ? $", since {Date(from)}" : "")),
         new("Payday, day of the month", s.PayoutDayOfMonth.ToString(CultureInfo.CurrentCulture)),
         new("Hours in a week before overtime", Number(s.OvertimeThresholdHours)),
+        new("Hours in a day before overtime", s.DailyOvertimeThresholdHours is { } daily ? Number(daily) : null),
         new("Paid time off counts toward overtime", s.TimeOffCountsTowardOvertime ? "Yes" : "No"),
         new("Vacation left at year end", s.UnusedVacation switch
         {

@@ -147,6 +147,34 @@ public class PayrollPathTests
     }
 
     [Fact]
+    public async Task Overtime_under_time_and_a_half_is_asked_about_only_if_there_is_overtime()
+    {
+        var app = new TestApp();
+        var ada = await app.EmployeeService.CreateAsync(new EmployeeInput("Ada", "Lovelace", null, new DateOnly(2020, 1, 1), null,
+            EmploymentType.FullTime, CompensationType.Hourly, 20m, false, 0m, 10, TimeRecording.Weekly));
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 40m);
+        Assert.DoesNotContain(await app.PayrollService.CheckAsync(Sunday), c => c.Kind == PayrollCheckKind.LowOvertimeRate);
+
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 45m);
+
+        var check = Assert.Single(await app.PayrollService.CheckAsync(Sunday), c => c.Kind == PayrollCheckKind.LowOvertimeRate);
+        Assert.Equal("Ada Lovelace's overtime is paid at 1 times the regular rate, which is less than time and a half.", check.Message);
+    }
+
+    [Fact]
+    public async Task Weekly_totals_are_pointed_out_when_overtime_is_paid_by_the_day()
+    {
+        var app = new TestApp();
+        var ada = await app.AddHourlyAsync(recording: TimeRecording.Weekly);
+        await app.TimeEntryService.SetWeeklyHoursAsync(ada.Id, Sunday, 36m);
+        Assert.DoesNotContain(await app.PayrollService.CheckAsync(Sunday), c => c.Kind == PayrollCheckKind.DailyOvertimeUnknown);
+
+        app.CurrentSettings.SetDailyOvertimeThresholdHours(8m);
+
+        Assert.Single(await app.PayrollService.CheckAsync(Sunday), c => c.Kind == PayrollCheckKind.DailyOvertimeUnknown);
+    }
+
+    [Fact]
     public async Task Only_weeks_over_the_chosen_hours_are_asked_about()
     {
         var app = new TestApp();

@@ -297,5 +297,8 @@ internal static class Schema
         """,
 
         "ALTER TABLE app_preferences ADD COLUMN long_week_hours INTEGER NOT NULL DEFAULT 70;",
+
+        // Null, as for everyone before, means only the hours in a week count toward overtime.
+        "ALTER TABLE settings ADD COLUMN daily_overtime_threshold_hours TEXT NULL;",
     ];
 }

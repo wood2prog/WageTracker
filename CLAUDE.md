@@ -52,6 +52,7 @@ Layout:
   - `Settings/SettingsForm` has one control per tab. `GeneralSettingsPage` and `BackupsPage` are a `SavedPage`, edited and saved as a whole; `TimeOffTypesPage`, `HolidaysPage`, and `SecurityPage` save on each change.
   - `Common/SavedLayout` remembers window sizes, dividers, and column widths in `layout.json` next to the database. End a grid's columns with `.Remember("name")` and give `Build.Split` a name; `AppForm` handles the size of resizable windows. Tests leave `SavedLayout.File` unset.
   - Turn off buttons that need a selected row with `grid.EnableWhen<TRow>(...)`.
+  - Don't hide a single `Field` or `Note` in a dialog: the table fills its cells in order, so everything after it moves. Change its text instead.
   - Forms are laid out in code, not the designer, using the helpers in `Common/Build.cs`. Dialogs derive from `DialogForm`, whose OK button runs `SaveAsync` and stays open if it throws. Wrap service calls in `Ui.RunAsync`, which shows the message for the expected exceptions (plus the UI's own `InputException`). `Ui.ShowError` writes any other exception to `Ui.ErrorLog`, which tests leave unset. All message boxes go through `Ui.MessageBoxShow` so tests can record them.
   - Hours can be typed as `7.5` or `7:30`. `Formats.TryParseHours` converts them to decimal hours before they reach a service.
   - `Resources/WageTracker.png` is the source logo. `WageTracker.ico` is made from it (16–256 px) and serves as both the exe icon and, embedded, the icon `AppForm` gives every form.
@@ -130,6 +131,8 @@ Domain entities named in the spec: `Employee`, `TimeEntry`, `CompensatedTimeOff`
   - Overtime is hours over the weekly threshold. The default threshold is 40, and it can be changed in settings.
   - Overtime is figured for each week, never across a whole pay period.
   - By default, compensated time off counts toward the threshold ("regardless how it was come by"). A setting turns this off.
+  - `PayrollSettings.DailyOvertimeThresholdHours` (null, the default, is off) also makes hours over it in one calendar day overtime. A week's overtime is the larger of its daily and weekly overtime, so no hour counts twice. Weekly totals have no days, so the check step points them out when it is on. Double time isn't supported.
+  - Below time and a half (`PayTerms.UsualLeastOvertimePercentage`), `EmployeeForm` warns, and the check step asks if there is overtime to pay.
   - The overtime percentage is a premium on top of the rate: 50 means 1.5×.
   - Salaried employees get overtime only if their compensation is marked overtime-eligible. The hourly rate for a salaried employee is weekly salary ÷ threshold. Salaried overtime is recorded on the week it's earned but paid in the **next** pay period.
 - **Compensated time-off types**: users can add types in settings. Each type carries its default hours per day, and together those defaults are the global table. The built-in Vacation and Holiday types can't be archived. Types in use are archived, never deleted.

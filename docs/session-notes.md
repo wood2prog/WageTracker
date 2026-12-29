@@ -1,5 +1,11 @@
 # Session notes
 
+## 2026-12-29: Version 1.4.0, daily overtime and a low-rate warning (item 37)
+
+- The owner answered the pay-rule questions. The answers are under item 37.
+- A week's overtime is the larger of its daily and weekly overtime. That equals not counting daily overtime hours toward the 40 again.
+- Hiding one note in a `DialogForm` moved every field after it into the wrong column, so the overtime note changes its text instead.
+
 ## 2026-12-29: Version 1.3.1 remembers the layout
 
 - The owner installed 1.3.0 and it works. Dividers went back to their usual place each time a window opened.

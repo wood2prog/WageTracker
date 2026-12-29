@@ -90,7 +90,7 @@ public sealed class HistoryTests : IDisposable
     {
         var service = Get<SettingsService>();
         await service.InitializeAsync(new ScheduleInput(PayFrequency.Weekly), 10);
-        await service.SaveGeneralAsync(new GeneralSettingsInput(new ScheduleInput(PayFrequency.Weekly), 15, 40m, true,
+        await service.SaveGeneralAsync(new GeneralSettingsInput(new ScheduleInput(PayFrequency.Weekly), 15, 40m, null, true,
             UnusedVacation.CarriedOver, "Acme Tools", null));
 
         Assert.Equal(

@@ -18,12 +18,14 @@ public sealed record ScheduleInput(PayFrequency Frequency, DateOnly? BiWeeklyAnc
 }
 
 /// <summary>The general page of settings, saved together so a bad value leaves nothing half-changed.</summary>
+/// <param name="DailyOvertimeThresholdHours">Null if only the hours in a week count toward overtime.</param>
 /// <param name="CompanyName">Blank clears the name.</param>
 /// <param name="CompanyLogo">The contents of a PNG or JPEG file of at most 2 MB, or null for no logo.</param>
 public sealed record GeneralSettingsInput(
     ScheduleInput Schedule,
     int PayoutDayOfMonth,
     decimal OvertimeThresholdHours,
+    decimal? DailyOvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
     UnusedVacation UnusedVacation,
     string? CompanyName,
@@ -34,6 +36,7 @@ public sealed record GeneralSettingsInput(
     {
         settings.SetPayoutDayOfMonth(PayoutDayOfMonth);
         settings.SetOvertimeThresholdHours(OvertimeThresholdHours);
+        settings.SetDailyOvertimeThresholdHours(DailyOvertimeThresholdHours);
         settings.SetTimeOffCountsTowardOvertime(TimeOffCountsTowardOvertime);
         settings.SetUnusedVacation(UnusedVacation);
     }
@@ -107,6 +110,7 @@ public sealed record PayrollSettingsDto(
     DateOnly? ScheduleEffectiveFrom,
     int PayoutDayOfMonth,
     decimal OvertimeThresholdHours,
+    decimal? DailyOvertimeThresholdHours,
     bool TimeOffCountsTowardOvertime,
     UnusedVacation UnusedVacation,
     IReadOnlyList<TimeOffTypeDto> TimeOffTypes,
@@ -118,6 +122,7 @@ public sealed record PayrollSettingsDto(
         s.ScheduleEffectiveFrom,
         s.PayoutDayOfMonth,
         s.OvertimeThresholdHours,
+        s.DailyOvertimeThresholdHours,
         s.TimeOffCountsTowardOvertime,
         s.UnusedVacation,
         s.TimeOffTypes.Select(TimeOffTypeDto.From).ToList(),

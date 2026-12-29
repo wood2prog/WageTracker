@@ -378,7 +378,7 @@ public class PaySafetyTests
     {
         var app = new TestApp();
         byte[] damaged = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0xBA];
-        var general = new GeneralSettingsInput(new ScheduleInput(Domain.Payroll.PayFrequency.Weekly), 10, 40m, true, Domain.TimeOff.UnusedVacation.PaidOut, null, damaged);
+        var general = new GeneralSettingsInput(new ScheduleInput(Domain.Payroll.PayFrequency.Weekly), 10, 40m, null, true, Domain.TimeOff.UnusedVacation.PaidOut, null, damaged);
 
         await Assert.ThrowsAsync<DomainException>(() => app.SettingsService.SaveGeneralAsync(general));
         Assert.Equal(0, app.Settings.SaveCount);

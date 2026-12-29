@@ -130,6 +130,8 @@ internal sealed class CheckStep : StepPage
         PayrollCheckKind.NoHours => ("", "Fix hours", "Didn't work"),
         PayrollCheckKind.LongWeek => (" That's unusually high. Is it right?", "Fix hours", "It's right"),
         PayrollCheckKind.ZeroPay => ("", "Change pay", "It's right"),
+        PayrollCheckKind.LowOvertimeRate => (" That's usually the least the law allows. Is it right?", "Change pay", "It's right"),
+        PayrollCheckKind.DailyOvertimeUnknown => (" Did they work any days that long?", null, "No long days"),
         PayrollCheckKind.VacationPayout =>
             (" Unused vacation is paid at the end of the year and when someone leaves. Were all days off entered?", "Add days off", "It's right"),
         PayrollCheckKind.VacationYearEnd =>

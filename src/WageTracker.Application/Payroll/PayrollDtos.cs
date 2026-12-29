@@ -87,6 +87,12 @@ public enum PayrollCheckKind
     FirstPeriod,
     NobodyEmployed,
     ZeroPay,
+
+    /// <summary>Overtime is paid at less than time and a half.</summary>
+    LowOvertimeRate,
+
+    /// <summary>Overtime is paid by the day, but these hours were entered as weekly totals, which don't show the days.</summary>
+    DailyOvertimeUnknown,
     NoHours,
     LongWeek,
     VacationPayout,

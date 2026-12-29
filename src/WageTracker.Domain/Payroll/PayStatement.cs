@@ -2,6 +2,7 @@ using WageTracker.Domain.Calendar;
 using WageTracker.Domain.Common;
 using WageTracker.Domain.Employees;
 using WageTracker.Domain.TimeOff;
+using WageTracker.Domain.TimeTracking;
 
 namespace WageTracker.Domain.Payroll;
 
@@ -181,13 +182,27 @@ public sealed class PayStatement(
         var timeOffHours = bookedHours + holidayHours;
 
         var countedTowardOvertime = worked + (settings.TimeOffCountsTowardOvertime ? timeOffHours : 0m);
-        var overtime = Math.Max(0m, countedTowardOvertime - settings.OvertimeThresholdHours);
+        // An hour that is overtime for the day isn't counted again for the week, so the larger of the two is what is owed.
+        var overtime = Math.Max(DailyOvertime(week, inputs.Entries, settings),
+            Math.Max(0m, countedTowardOvertime - settings.OvertimeThresholdHours));
 
         decimal? salaryHours = employee.Compensation.Type == CompensationType.Salary
             ? Rounding.Hours(settings.OvertimeThresholdHours * employee.WeekdaysEmployed(week.Start, week.End) / 5m)
             : null;
 
         return new WeekSummary(week, worked, timeOffHours, overtime, salaryHours);
+    }
+
+    /// <summary>
+    /// Hours over the daily threshold, if there is one. A shift that crosses midnight is split between the two days. Weekly totals
+    /// don't say which day the hours were worked, so they have none.
+    /// </summary>
+    private static decimal DailyOvertime(WorkWeek week, IReadOnlyList<TimeEntry> entries, PayrollSettings settings)
+    {
+        if (settings.DailyOvertimeThresholdHours is not { } threshold)
+            return 0m;
+        return Enumerable.Range(0, 7).Select(i => week.StartsAt.AddDays(i))
+            .Sum(day => Math.Max(0m, entries.Sum(e => e.HoursWithin(day, day.AddDays(1))) - threshold));
     }
 
     /// <summary>

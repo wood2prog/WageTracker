@@ -8,6 +8,9 @@ namespace WageTracker.Domain.Employees;
 /// </summary>
 public sealed record PayTerms
 {
+    /// <summary>Time and a half, the least the law usually allows for overtime.</summary>
+    public const decimal UsualLeastOvertimePercentage = 50m;
+
     public PayTerms(EmploymentType employmentType, Compensation compensation, decimal overtimePercentage)
     {
         if (overtimePercentage < 0)

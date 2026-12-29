@@ -14,6 +14,7 @@ using WageTracker.Domain.Employees;
 using WageTracker.Domain.Payroll;
 using WageTracker.Infrastructure;
 using WageTracker.WinForms.Common;
+using WageTracker.WinForms.Settings;
 using WageTracker.WinForms.Setup;
 using WinFormsApp = System.Windows.Forms.Application;
 
@@ -661,6 +662,61 @@ public sealed class SmokeTests : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
+
+    [Fact]
+    public void Daily_overtime_is_off_until_it_is_turned_on_in_settings()
+    {
+        using var services = BuildServices();
+        AddPerson(services);
+        var settings = services.GetRequiredService<SettingsService>();
+
+        RunSta(() =>
+        {
+            using var form = services.GetRequiredService<SettingsForm>();
+            form.Show();
+            var daily = Find<CheckBox>(form, c => c.Text == "Also after");
+            var hours = Find<TextBox>(form, t => t.AccessibleName == "Hours in a day before overtime");
+            PumpUntil(() => hours.Text == "8.00");
+            Assert.False(daily.Checked || hours.Enabled);
+
+            daily.Checked = true;
+            hours.Text = "8:30";
+            Click(Page<GeneralSettingsPage>(form), "Save");
+            PumpUntil(() => hours.Text == "8.50");
+            Assert.Equal(8.5m, Wait(settings.GetGeneralAsync).Payroll.DailyOvertimeThresholdHours);
+
+            daily.Checked = false;
+            Click(Page<GeneralSettingsPage>(form), "Save");
+            PumpUntil(() => Wait(settings.GetGeneralAsync).Payroll.DailyOvertimeThresholdHours is null);
+            form.Close();
+        });
+    }
+
+    [Fact]
+    public void A_low_overtime_rate_shows_a_warning()
+    {
+        RunSta(() =>
+        {
+            using var form = new Employees.EmployeeForm(null, null, _ => Task.CompletedTask);
+            form.Show();
+            bool Warned() => Descendants(form).OfType<Label>().Any(l => l.Visible && l.Text.StartsWith("This is less than time and a half"));
+            var rate = Find<ComboBox>(form, c => c.Items.Count == 3 && c.Items[0]!.ToString() == "The regular rate");
+            var left = rate.Left;
+            Assert.False(Warned());
+
+            rate.SelectedIndex = 0;
+            Assert.True(Warned());
+            Assert.Equal(left, rate.Left); // the fields stay where they are
+            rate.SelectedIndex = 1;
+            Assert.False(Warned());
+
+            // Someone on a salary without overtime isn't warned about.
+            rate.SelectedIndex = 0;
+            Find<ComboBox>(form, c => c.Items.Count == 2 && c.Items[0]!.ToString() == "Hourly").SelectedIndex = 1;
+            Find<CheckBox>(form, c => c.Text.StartsWith("Gets paid extra")).Checked = false;
+            Assert.False(Warned());
+        });
+    }
 
     [Fact]
     public void Only_one_copy_opens_a_database()

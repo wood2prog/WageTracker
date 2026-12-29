@@ -1,18 +1,14 @@
 # Next
 
-**State (2026-12-29):** v1.3.1, with everything in `docs/Improvements.md` except item 37, merged into `main` and pushed. All
-tests pass here and on GitHub, and the installer builds. The database schema went from version 6 to 15.
-
-**Waiting on the owner:**
-
-- **37, pay rules:** needs an accountant. The owner put it off to a later session.
+**State (2026-12-29):** v1.4.0. Everything in `docs/Improvements.md` is done or decided. All
+tests pass and the installer builds. The database schema went from version 6 to 16.
 
 **Decided by the owner:** the payroll PDF is not to be encrypted or password protected (18). The monthly payday stays (36). The installer
-doesn't need signing, because the app is only for the owner's company (22).
+doesn't need signing, because the app is only for the owner's company (22). The owner answered the pay-rule questions (37) without an accountant.
 
 **Not checked yet:**
 
-- The 1.3.1 MSI hasn't been installed over 1.3.0 yet.
+- The 1.4.0 MSI hasn't been installed yet.
 - Display scaling above 100%, high contrast, the drop-down calendars, and a real mail program.
 - A real USB drive as the second backups folder, and the lock with a file dialog or message box open.
 
@@ -21,6 +17,9 @@ version exactly. Backing up, reopening and approving again, restoring, and addin
 
 **The owner installed 1.3.0 and says it works well.** 1.3.1 adds remembering window sizes, dividers, and column widths.
 
-**Next step:** the owner installs 1.3.1 from `installer/bin/Release/WageTracker.msi`. After that, only item 37 is left in the backlog.
+1.4.0 adds optional daily overtime, off by default, and a warning for overtime under time and a half.
+
+**Next step:** the owner installs 1.4.0 from `installer/bin/Release/WageTracker.msi`. The backlog is empty. Two known limits: every schedule
+pays on one day of the month, and an overnight shift across a clock change is off by an hour.
 
 **Keep in mind:** the GitHub repository is public, so keep real names and pay out of everything committed. `main` is the only branch.

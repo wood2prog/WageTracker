@@ -19,6 +19,8 @@ internal sealed class GeneralSettingsPage : SavedPage
     private readonly Label _scheduleNote;
     private readonly NumericUpDown _payday = Build.Number(1, PayrollSettings.MaxPayoutDayOfMonth, width: 70);
     private readonly TextBox _overtimeThreshold = new() { Width = 70, TextAlign = HorizontalAlignment.Right };
+    private readonly CheckBox _dailyOvertime = new() { Text = "Also after", AutoSize = true, Anchor = AnchorStyles.Left };
+    private readonly TextBox _dailyThreshold = new() { Width = 70, TextAlign = HorizontalAlignment.Right, AccessibleName = "Hours in a day before overtime" };
     private readonly CheckBox _timeOffCounts = new() { Text = "Paid time off counts toward overtime", AutoSize = true };
     private readonly NumericUpDown _longWeek = Build.Number(1, AppPreferences.MaxLongWeekHours, width: 70);
     private readonly ComboBox _unusedVacation = Build.DropDown(220);
@@ -39,6 +41,8 @@ internal sealed class GeneralSettingsPage : SavedPage
         ]);
         _frequency.SelectedIndexChanged += (_, _) => _anchor.Enabled = _frequency.SelectedValue<PayFrequency>() == PayFrequency.BiWeekly;
 
+        _dailyOvertime.CheckedChanged += (_, _) => _dailyThreshold.Enabled = _dailyOvertime.Checked;
+
         _unusedVacation.SetChoices([
             new("Is paid out", UnusedVacation.PaidOut),
             new("Carries over to the next year", UnusedVacation.CarriedOver),
@@ -54,6 +58,9 @@ internal sealed class GeneralSettingsPage : SavedPage
         Field("Payday, day of the month", _payday);
         Note($"1 to {PayrollSettings.MaxPayoutDayOfMonth}. Each pay period is paid on the first payday after it ends.");
         Field("Overtime starts after", Build.Row(_overtimeThreshold, Build.Text("hours in a week")));
+        Field("", Build.Row(_dailyOvertime, _dailyThreshold, Build.Text("hours in a day")));
+        Note("Only some states require this, such as California. It works for people whose shifts are entered, because a weekly total " +
+            "doesn't show the hours in each day. Double time isn't figured.");
         Field("", _timeOffCounts);
         Field("Ask about weeks over", Build.Row(_longWeek, Build.Text("hours")));
         Note("Before a pay period is approved, WageTracker asks whether a longer week is right. This doesn't change anyone's pay.");
@@ -64,7 +71,7 @@ internal sealed class GeneralSettingsPage : SavedPage
         Field("Company name", _companyName);
         Field("Logo", Build.Row(_logo, Build.Button("Choose...", OnChooseLogo), Build.Button("Remove", OnRemoveLogo)));
         Note("The name and logo appear at the top of the reports. The logo must be a PNG or JPEG of at most 2 MB.");
-        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _timeOffCounts, _longWeek, _unusedVacation, _companyName);
+        SaveButton(_frequency, _anchor, _payday, _overtimeThreshold, _dailyOvertime, _dailyThreshold, _timeOffCounts, _longWeek, _unusedVacation, _companyName);
     }
 
     protected override async Task LoadFieldsAsync()
@@ -75,6 +82,8 @@ internal sealed class GeneralSettingsPage : SavedPage
         _anchor.Enabled = payroll.Frequency == PayFrequency.BiWeekly;
         _payday.Value = payroll.PayoutDayOfMonth;
         _overtimeThreshold.Text = Formats.Hours(payroll.OvertimeThresholdHours);
+        _dailyOvertime.Checked = _dailyThreshold.Enabled = payroll.DailyOvertimeThresholdHours is not null;
+        _dailyThreshold.Text = Formats.Hours(payroll.DailyOvertimeThresholdHours ?? 8m);
         _timeOffCounts.Checked = payroll.TimeOffCountsTowardOvertime;
         _longWeek.Value = (await _preferences.GetAsync()).LongWeekHours;
         _unusedVacation.Select(payroll.UnusedVacation);
@@ -91,6 +100,7 @@ internal sealed class GeneralSettingsPage : SavedPage
             new ScheduleInput(frequency, frequency == PayFrequency.BiWeekly ? _anchor.ToDateOnly() : null),
             (int)_payday.Value,
             Formats.RequireHours(_overtimeThreshold.Text, "hours before overtime starts"),
+            _dailyOvertime.Checked ? Formats.RequireHours(_dailyThreshold.Text, "hours in a day before overtime starts") : null,
             _timeOffCounts.Checked,
             _unusedVacation.SelectedValue<UnusedVacation>(),
             _companyName.Text,

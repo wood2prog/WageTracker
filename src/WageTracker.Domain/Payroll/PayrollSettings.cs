@@ -22,13 +22,15 @@ public sealed class PayrollSettings
         decimal overtimeThresholdHours = DefaultOvertimeThresholdHours,
         bool timeOffCountsTowardOvertime = true,
         DateOnly? scheduleEffectiveFrom = null,
-        UnusedVacation unusedVacation = UnusedVacation.PaidOut)
+        UnusedVacation unusedVacation = UnusedVacation.PaidOut,
+        decimal? dailyOvertimeThresholdHours = null)
     {
         ChangeSchedule(schedule, scheduleEffectiveFrom);
         SetPayoutDayOfMonth(payoutDayOfMonth);
         SetOvertimeThresholdHours(overtimeThresholdHours);
         TimeOffCountsTowardOvertime = timeOffCountsTowardOvertime;
         UnusedVacation = unusedVacation;
+        SetDailyOvertimeThresholdHours(dailyOvertimeThresholdHours);
         Holidays = holidays;
 
         _timeOffTypes = timeOffTypes.ToList();
@@ -62,6 +64,9 @@ public sealed class PayrollSettings
 
     /// <summary>Hours in a work week above which hours are overtime.</summary>
     public decimal OvertimeThresholdHours { get; private set; }
+
+    /// <summary>Hours worked in one day above which hours are also overtime, or null (the default) if only the week counts.</summary>
+    public decimal? DailyOvertimeThresholdHours { get; private set; }
 
     /// <summary>
     /// Whether compensated time off counts toward the overtime threshold. When true (the default),
@@ -135,6 +140,15 @@ public sealed class PayrollSettings
         if (!Rounding.HasAtMostTwoPlaces(hours))
             throw new DomainException("The overtime threshold can have at most two decimal places.");
         OvertimeThresholdHours = hours;
+    }
+
+    public void SetDailyOvertimeThresholdHours(decimal? hours)
+    {
+        if (hours is <= 0 or >= 24)
+            throw new DomainException("The hours in a day before overtime must be more than 0 and less than 24.");
+        if (hours is { } value && !Rounding.HasAtMostTwoPlaces(value))
+            throw new DomainException("The hours in a day before overtime can have at most two decimal places.");
+        DailyOvertimeThresholdHours = hours;
     }
 
     public void SetTimeOffCountsTowardOvertime(bool counts) => TimeOffCountsTowardOvertime = counts;

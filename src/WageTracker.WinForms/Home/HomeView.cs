@@ -206,7 +206,7 @@ internal sealed class HomeView : UserControl, IView
         var start = _state!.Run.Start;
         switch (check)
         {
-            case { Kind: PayrollCheckKind.ZeroPay, EmployeeId: { } id }:
+            case { Kind: PayrollCheckKind.ZeroPay or PayrollCheckKind.LowOvertimeRate, EmployeeId: { } id }:
                 if (await EmployeesView.EditAsync(this, _employees, id, payChangeStart: start))
                     await GoAsync(PathStep.Check);
                 break;

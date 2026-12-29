@@ -191,6 +191,7 @@ public sealed class RepositoryTests : IDisposable
         settings.ChangeSchedule(PayPeriodSchedule.BiWeekly(Sunday), Sunday.AddDays(14));
         settings.SetOvertimeThresholdHours(37.5m);
         settings.SetTimeOffCountsTowardOvertime(false);
+        settings.SetDailyOvertimeThresholdHours(8.5m);
         var bereavement = settings.AddTimeOffType("Bereavement", 7.25m);
         settings.ArchiveTimeOffType(settings.TimeOffTypes.Single(t => t.Name == "Sick").Id);
         var christmas = settings.Holidays.Add("Christmas", HolidayRule.Fixed(12, 25));
@@ -208,6 +209,7 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal(15, loaded.PayoutDayOfMonth);
         Assert.Equal(37.5m, loaded.OvertimeThresholdHours);
         Assert.False(loaded.TimeOffCountsTowardOvertime);
+        Assert.Equal(8.5m, loaded.DailyOvertimeThresholdHours);
         Assert.Equal(["Holiday", "Vacation", "Sick", "Bereavement"], loaded.TimeOffTypes.Select(t => t.Name));
         Assert.Equal(7.25m, loaded.GetTimeOffType(bereavement.Id).DefaultHoursPerDay);
         Assert.True(loaded.TimeOffTypes.Single(t => t.Name == "Sick").IsArchived);
